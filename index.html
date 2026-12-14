@@ -1794,8 +1794,9 @@
         return;
       }
       try {
+        const signupRedirect = `${window.location.origin}${window.location.pathname}`;
         const data = mode === 'signup'
-          ? await authRequest('/signup', { email, password })
+          ? await authRequest(`/signup?redirect_to=${encodeURIComponent(signupRedirect)}`, { email, password })
           : await authRequest('/token?grant_type=password', { email, password });
         if (!data.access_token || !data.user) {
           closeAccountModal();
