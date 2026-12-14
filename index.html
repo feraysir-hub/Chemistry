@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemQuest | 高中化學訓練營</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Tone.js 產生音效（不依賴外部音檔） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+HK:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* 採用 Inter 與 Noto Sans HK 確保繁體中文及化學符號清晰易讀 */
+    body {
+      font-family: 'Inter', 'Noto Sans HK', sans-serif;
+      background: radial-gradient(circle at top, #0f2038 0%, #070e1a 60%, #040811 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* 玻璃擬態與實驗室霓虹邊框 */
+    .lab-panel {
+      background: rgba(15, 29, 51, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      border-radius: 1.25rem;
+    }
+
+    .lab-card {
+      background: linear-gradient(155deg, rgba(20, 41, 72, 0.85) 0%, rgba(10, 20, 38, 0.92) 100%);
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      border-radius: 1.25rem;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .lab-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: 0 14px 32px rgba(14, 165, 233, 0.22);
+    }
+
+    /* 燒杯液體與焰色視覺效果 */
+    .beaker-container {
+      position: relative;
+      width: 120px;
+      height: 145px;
+      border-left: 3px solid rgba(224, 242, 254, 0.75);
+      border-right: 3px solid rgba(224, 242, 254, 0.75);
+      border-bottom: 4px solid rgba(224, 242, 254, 0.85);
+      border-radius: 0 0 22px 22px;
+      background: rgba(255, 255, 255, 0.03);
+      overflow: hidden;
+    }
+
+    .liquid-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 68%;
+      transition: background-color 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    @keyframes flameFlicker {
+      0%, 100% { transform: scale(1) rotate(-1deg); }
+      50% { transform: scale(1.06, 0.96) rotate(1.5deg); }
+    }
+
+    @keyframes mascotBounce {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(2deg); }
+    }
+
+    @keyframes bubbleRise {
+      0% { transform: translateY(18px) scale(0.7); opacity: 0; }
+      40% { opacity: 0.85; }
+      100% { transform: translateY(-38px) scale(1.1); opacity: 0; }
+    }
+
+    .flame-anim {
+      animation: flameFlicker 0.35s infinite ease-in-out;
+      transform-origin: bottom center;
+    }
+
+    .cartoon-mascot {
+      animation: mascotBounce 2.2s infinite ease-in-out;
+    }
+
+    .bubble-dot {
+      position: absolute;
+      bottom: 8px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.45);
+      animation: bubbleRise 2.4s infinite ease-in;
+    }
+
+    .cartoon-outline {
+      border: 3px solid #0f172a;
+      box-shadow: 0 5px 0 #0f172a;
+    }
+
+    /* 隱藏捲軸但保留滾動功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="pb-24 sm:pb-8">
+  <!-- 頂部狀態列 -->
+  <header class="sticky top-0 z-30 border-b border-sky-400/20 bg-slate-950/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <!-- 玩家資訊卡 -->
+      <div class="flex items-center gap-3 rounded-2xl border border-sky-400/25 bg-slate-900/90 px-3 py-2">
+        <div class="cartoon-mascot flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 via-sky-400 to-indigo-500 text-slate-950 cartoon-outline">
+          <svg viewBox="0 0 64 64" class="h-9 w-9" aria-hidden="true">
+            <circle cx="32" cy="34" r="18" fill="#fef08a" stroke="#0f172a" stroke-width="3"/>
+            <rect x="17" y="25" width="13" height="10" rx="3" fill="#e0f2fe" stroke="#0f172a" stroke-width="2.5"/>
+            <rect x="34" y="25" width="13" height="10" rx="3" fill="#e0f2fe" stroke="#0f172a" stroke-width="2.5"/>
+            <line x1="30" y1="30" x2="34" y2="30" stroke="#0f172a" stroke-width="2.5"/>
+            <circle cx="23.5" cy="30" r="2.2" fill="#0f172a"/>
+            <circle cx="40.5" cy="30" r="2.2" fill="#0f172a"/>
+            <path d="M25 41 Q32 47 39 41" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+            <path d="M22 15 Q32 7 42 15" fill="#38bdf8" stroke="#0f172a" stroke-width="2.5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="playerNameDisplay" class="text-sm font-bold text-white">Alex_Chem101</span>
+            <button id="editNameBtn" type="button" class="rounded-lg bg-slate-800 px-2 py-0.5 text-xs text-sky-300 hover:bg-slate-700">
+              改名
+            </button>
+          </div>
+          <div class="mt-0.5 flex items-center gap-2 text-xs text-slate-300">
+            <span id="playerRankBadge" class="rounded-md bg-sky-500/20 px-1.5 py-0.5 font-semibold text-sky-300">LV.1 Trainee</span>
+            <span>⭐ <strong id="totalScoreDisplay" class="text-amber-300">0</strong> pts</span>
+            <span>❌ 錯題 <strong id="mistakeCountDisplay" class="text-rose-300">0</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 品牌標題 -->
+      <div class="text-center">
+        <h1 class="text-lg font-extrabold tracking-wide text-white sm:text-2xl">
+          ChemQuest <span class="text-sky-400">|</span> <span class="text-amber-300">高中化學訓練營</span>
+        </h1>
+        <p class="text-xs text-slate-400">HKDSE Chemistry Interactive Training & Leaderboard</p>
+      </div>
+
+      <!-- 音效與快速龍虎榜按鈕 -->
+      <div class="flex items-center gap-2">
+        <button id="soundToggleBtn" type="button" class="rounded-xl border border-sky-400/30 bg-slate-900/90 px-3 py-2.5 text-sm font-semibold text-sky-200 hover:border-sky-400">
+          🔊 音效開
+        </button>
+        <button id="quickLeaderboardBtn" type="button" class="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2.5 text-sm font-bold text-slate-950 shadow hover:brightness-110">
+          🏆 龍虎榜
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 改名提示框（取代 alert/confirm） -->
+  <div id="nameModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div class="lab-panel w-full max-w-md p-6">
+      <h2 class="text-lg font-bold text-white">設定訓練員名稱</h2>
+      <p class="mt-1 text-xs text-slate-300">呢個名稱會顯示喺各個專題龍虎榜上面。</p>
+      <input id="nameInput" type="text" maxlength="18" placeholder="輸入名稱，例如：ChemMaster_HK" class="mt-4 w-full rounded-xl border border-sky-400/30 bg-slate-950 px-4 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none" />
+      <p id="nameErrorMsg" class="mt-1.5 hidden text-xs text-rose-400">請輸入 1 至 18 個字元嘅名稱。</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="cancelNameBtn" type="button" class="rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-700">取消</button>
+        <button id="saveNameBtn" type="button" class="rounded-xl bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主內容容器 -->
+  <main class="mx-auto max-w-6xl px-4 pt-5">
+    <!-- 桌面版分頁導覽 -->
+    <nav class="mb-6 hidden gap-2 sm:flex" aria-label="主要分頁">
+      <button data-tab="lobby" class="nav-tab rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow">🎮 遊戲大廳</button>
+      <button data-tab="leaderboard" class="nav-tab rounded-xl border border-sky-400/25 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-sky-400">🏆 專題龍虎榜</button>
+      <button data-tab="review" class="nav-tab rounded-xl border border-sky-400/25 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-sky-400">📝 錯題重溫本</button>
+      <button data-tab="reference" class="nav-tab rounded-xl border border-sky-400/25 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-sky-400">📚 圖表速查</button>
+    </nav>
+
+    <!-- 分頁 1：遊戲大廳 -->
+    <section id="tab-lobby" class="tab-view space-y-6">
+      <div class="lab-panel flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center">
+        <div class="flex items-start gap-4">
+          <div class="cartoon-mascot hidden shrink-0 rounded-2xl bg-gradient-to-b from-emerald-300 to-teal-500 p-2 text-slate-950 cartoon-outline sm:flex">
+            <svg viewBox="0 0 72 72" class="h-16 w-16" aria-hidden="true">
+              <path d="M27 14 H45 V26 L57 52 Q59 58 52 58 H20 Q13 58 15 52 L27 26 Z" fill="#ffffff" stroke="#0f172a" stroke-width="3.2" stroke-linejoin="round"/>
+              <path d="M21 43 Q36 39 51 43 L54 53 Q55 55 51 55 H21 Q17 55 18 53 Z" fill="#38bdf8" stroke="#0f172a" stroke-width="2.5"/>
+              <circle cx="30" cy="46" r="2.6" fill="#0f172a"/>
+              <circle cx="42" cy="46" r="2.6" fill="#0f172a"/>
+              <path d="M31 50 Q36 54 41 50" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="25" cy="36" r="3" fill="#fde047" stroke="#0f172a" stroke-width="2"/>
+              <circle cx="48" cy="32" r="2.5" fill="#f472b6" stroke="#0f172a" stroke-width="2"/>
+            </svg>
+          </div>
+          <div>
+            <span class="inline-block rounded-full bg-sky-500/15 px-3 py-1 text-xs font-bold text-sky-300">
+              4 大訓練專題 · 限時鬥快 / 100% 準繩 / 連擊挑戰
+            </span>
+            <h2 class="mt-2 text-xl font-extrabold text-white sm:text-2xl">揀選一個化學訓練專題開始挑戰！</h2>
+            <p class="mt-1 text-sm text-slate-300">
+              涵蓋水合離子顏色、焰色反應、還原劑與金屬活性次序、離子沉澱與溶解度、有機合成及分子形狀。每個專題都有獨立龍虎榜！
+            </p>
+          </div>
+        </div>
+        <div class="flex shrink-0 flex-wrap gap-2">
+          <button type="button" onclick="startModule('ions')" class="rounded-xl bg-gradient-to-r from-sky-400 to-cyan-300 px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow hover:brightness-105">
+            ⚡ 立即開始離子與焰色
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 大核心模組卡片 -->
+      <div id="moduleCardsGrid" class="grid grid-cols-1 gap-5 md:grid-cols-2"></div>
+    </section>
+
+    <!-- 分頁 2：遊戲進行畫面 -->
+    <section id="tab-game" class="tab-view hidden space-y-5">
+      <div class="lab-panel p-4 sm:p-6">
+        <!-- 遊戲頂部資訊列 -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="gameModuleBadge" class="rounded-lg bg-sky-500/20 px-2.5 py-1 text-xs font-bold text-sky-300">專題</span>
+              <span id="gameModeBadge" class="rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-300">模式</span>
+            </div>
+            <h2 id="gameModuleTitle" class="mt-1.5 text-lg font-extrabold text-white sm:text-xl">關卡標題</h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-sm font-bold">
+            <div id="gameTimerBox" class="rounded-xl border border-amber-400/30 bg-slate-950/90 px-3 py-2 text-amber-300">
+              ⏱️ <span id="gameTimerText">60s</span>
+            </div>
+            <div id="gameLivesBox" class="rounded-xl border border-rose-400/30 bg-slate-950/90 px-3 py-2 text-rose-300">
+              ❤️ <span id="gameLivesText">3</span>
+            </div>
+            <div class="rounded-xl border border-emerald-400/30 bg-slate-950/90 px-3 py-2 text-emerald-300">
+              🔥 連擊 <span id="gameStreakText">0</span>
+            </div>
+            <div class="rounded-xl border border-sky-400/30 bg-slate-950/90 px-3 py-2 text-sky-300">
+              🏆 <span id="gameScoreText">0</span> 分
+            </div>
+          </div>
+        </div>
+
+        <!-- 題目互動區 -->
+        <div id="questionStage" class="mt-6"></div>
+
+        <!-- 即時回饋列 -->
+        <div id="feedbackBanner" class="mt-5 hidden rounded-2xl border p-4 text-sm"></div>
+
+        <!-- 底部控制列 -->
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+          <button id="quitGameBtn" type="button" class="rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-700">
+            ← 返回大廳
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="viewModuleBoardBtn" type="button" class="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-sm font-bold text-amber-300 hover:bg-amber-500/20">
+              🏆 睇此專題龍虎榜
+            </button>
+            <button id="nextQuestionBtn" type="button" class="hidden rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-sky-400">
+              下一題 →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="gameSummaryCard" class="lab-panel hidden p-6 text-center">
+        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-400 text-3xl text-slate-950">🏆</div>
+        <h2 class="mt-4 text-2xl font-extrabold text-white">訓練完成！</h2>
+        <p id="summarySubtitle" class="mt-1 text-sm text-slate-300"></p>
+        <div class="mt-5 grid grid-cols-3 gap-3">
+          <div class="rounded-2xl border border-amber-400/25 bg-slate-950/70 p-3">
+            <div class="text-xs text-slate-400">得分</div>
+            <div id="summaryScore" class="mt-1 text-lg font-black text-amber-300">0 pts</div>
+          </div>
+          <div class="rounded-2xl border border-emerald-400/25 bg-slate-950/70 p-3">
+            <div class="text-xs text-slate-400">準繩度</div>
+            <div id="summaryAccuracy" class="mt-1 text-lg font-black text-emerald-300">0%</div>
+          </div>
+          <div class="rounded-2xl border border-sky-400/25 bg-slate-950/70 p-3">
+            <div class="text-xs text-slate-400">最高連擊</div>
+            <div id="summaryStreak" class="mt-1 text-lg font-black text-sky-300">0</div>
+          </div>
+        </div>
+        <div class="mt-5 flex flex-wrap justify-center gap-2">
+          <button id="replayGameBtn" type="button" class="rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-extrabold text-slate-950">再玩一次</button>
+          <button id="summaryLeaderboardBtn" type="button" class="rounded-xl border border-amber-400/35 bg-amber-500/10 px-5 py-2.5 text-sm font-bold text-amber-300">睇龍虎榜</button>
+          <button id="summaryHomeBtn" type="button" class="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-bold text-slate-200">返回大廳</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 3：專題龍虎榜 -->
+    <section id="tab-leaderboard" class="tab-view hidden space-y-5">
+      <div class="lab-panel p-5">
+        <h2 class="text-xl font-extrabold text-white">🏆 專題龍虎榜</h2>
+        <p class="mt-1 text-sm text-slate-400">每個化學專題都有獨立排名。</p>
+        <div id="leaderboardModuleTabs" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1"></div>
+        <div id="leaderboardList" class="mt-4 space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- 分頁 4：錯題重溫本 -->
+    <section id="tab-review" class="tab-view hidden space-y-5">
+      <div class="lab-panel p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-white">📝 錯題重溫本</h2>
+            <p class="mt-1 text-sm text-slate-400">記錄訓練中答錯嘅題目與解析。</p>
+          </div>
+          <button id="clearMistakesBtn" type="button" class="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-sm font-bold text-rose-300">清除全部</button>
+        </div>
+        <div id="reviewList" class="mt-4 space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- 分頁 5：圖表速查 -->
+    <section id="tab-reference" class="tab-view hidden space-y-5">
+      <div class="lab-panel p-5">
+        <h2 class="text-xl font-extrabold text-white">📚 圖表速查</h2>
+        <p class="mt-1 text-sm text-slate-400">水合離子顏色速查表。</p>
+        <div id="refIonColors" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 手機版分頁導覽 -->
+  <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-sky-400/20 bg-slate-950/95 px-2 py-2 backdrop-blur-md sm:hidden" aria-label="手機主要分頁">
+    <div class="mx-auto grid max-w-md grid-cols-4">
+      <button data-tab="lobby" class="mobile-nav flex flex-col items-center text-xs font-bold text-sky-400"><span class="text-lg">🎮</span>大廳</button>
+      <button data-tab="leaderboard" class="mobile-nav flex flex-col items-center text-xs font-semibold text-slate-300"><span class="text-lg">🏆</span>龍虎榜</button>
+      <button data-tab="review" class="mobile-nav flex flex-col items-center text-xs font-semibold text-slate-300"><span class="text-lg">📝</span>錯題本</button>
+      <button data-tab="reference" class="mobile-nav flex flex-col items-center text-xs font-semibold text-slate-300"><span class="text-lg">📚</span>速查</button>
+    </div>
+  </nav>
+
+  <script>
+    const HYDRATED_IONS = [
+      { symbol: 'Cu²⁺', name: 'Copper(II)', colorName: 'Blue', hex: '#3b82f6', textDark: false },
+      { symbol: 'Fe²⁺', name: 'Iron(II)', colorName: 'Pale green', hex: '#86efac', textDark: true },
+      { symbol: 'Fe³⁺', name: 'Iron(III)', colorName: 'Yellow', hex: '#fde047', textDark: true },
+      { symbol: 'Co²⁺', name: 'Cobalt(II)', colorName: 'Pink', hex: '#f9a8d4', textDark: true },
+      { symbol: 'Ni²⁺', name: 'Nickel(II)', colorName: 'Green', hex: '#22c55e', textDark: true },
+      { symbol: 'Cr³⁺', name: 'Chromium(III)', colorName: 'Green', hex: '#22c55e', textDark: true },
+      { symbol: 'CrO₄²⁻', name: 'Chromate', colorName: 'Yellow', hex: '#fde047', textDark: true },
+      { symbol: 'Cr₂O₇²⁻', name: 'Dichromate', colorName: 'Orange', hex: '#fb923c', textDark: true },
+      { symbol: 'Mn²⁺', name: 'Manganese(II)', colorName: 'Very pale pink', hex: '#fecdd3', textDark: true },
+      { symbol: 'MnO₄⁻', name: 'Permanganate', colorName: 'Purple', hex: '#a855f7', textDark: false }
+    ];
+
+    // 1. 18 個化學關卡題庫資料（完整對應你上載嘅 18 幅圖表）
+    const STAGE_18_DATA = [
+      {
+        id: 'stage_01_hydrated_ions',
+        code: '01',
+        title: '水合離子顏色配對',
+        subtitle: 'Hydrated Ion Colors in Water (Img 01)',
+        mode: '⚡ 限時辨色挑戰',
+        timeLimit: 60,
+        desc: '揀選 Cu²⁺、Fe²⁺、Fe³⁺、Co²⁺、Ni²⁺、Cr³⁺、CrO₄²⁻、Mn²⁺、Cr₂O₇²⁻、MnO₄⁻ 喺水中嘅顏色。',
+        type: 'choice',
+        questions: [
+          { q: 'Fe²⁺（Iron(II) ion）喺水合狀態呈現咩顏色？', options: ['Pale green（淡綠色）', 'Yellow（黃色）', 'Blue（藍色）', 'Pink（粉紅色）'], answer: 'Pale green（淡綠色）', explain: '圖表 #2：Fe²⁺ 為 Pale green，Fe³⁺ 為 Yellow。' },
+          { q: 'Co²⁺（Cobalt(II) ion）喺水合狀態呈現咩顏色？', options: ['Pink（粉紅色）', 'Purple（紫色）', 'Orange（橙色）', 'Green（綠色）'], answer: 'Pink（粉紅色）', explain: '圖表 #4：Co²⁺ 水合離子為 Pink。' },
+          { q: 'Cr₂O₇²⁻（Dichromate ion）同 CrO₄²⁻（Chromate ion）分別係咩色？', options: ['Orange 同 Yellow', 'Yellow 同 Orange', 'Green 同 Purple', 'Blue 同 Green'], answer: 'Orange 同 Yellow', explain: '圖表 #7 & #9：CrO₄²⁻ 係 Yellow，Cr₂O₇²⁻ 係 Orange。' },
+          { q: 'MnO₄⁻（Permanganate ion）同 Mn²⁺（Manganese(II) ion）分別係咩色？', options: ['Purple 同 Very pale pink', 'Pink 同 Purple', 'Green 同 Pale green', 'Yellow 同 Orange'], answer: 'Purple 同 Very pale pink', explain: '圖表 #8 & #10：Mn²⁺ 為 Very pale pink，MnO₄⁻ 為 Purple。' },
+          { q: 'Ni²⁺ 同 Cr³⁺ 喺水合狀態同樣呈現咩顏色？', options: ['Green（綠色）', 'Blue（藍色）', 'Yellow（黃色）', 'Orange（橙色）'], answer: 'Green（綠色）', explain: '圖表 #5 & #6：Ni²⁺ 與 Cr³⁺ 喺水合狀態皆為 Green。' }
+        ]
+      },
+      {
+        id: 'stage_02_flame_and_ion_tests',
+        code: '02',
+        title: '焰色、鹵素與氣體檢驗',
+        subtitle: 'Flame Test, Halides & Gas Tests (Img 02)',
+        mode: '🎯 高準繩度測試',
+        timeLimit: 75,
+        desc: '測試 Na⁺/K⁺/Ca²⁺/Cu²⁺ 焰色、AgNO₃ 鹵素沉澱、SO₂ 變色及常見氣體檢驗。',
+        type: 'choice',
+        questions: [
+          { q: '焰色測試中，K⁺（Potassium ion）同 Ca²⁺（Calcium ion）分別呈現咩焰色？', options: ['Lilac 同 Brick-red', 'Golden-yellow 同 Bluish green', 'Brick-red 同 Lilac', 'Bluish green 同 Golden-yellow'], answer: 'Lilac 同 Brick-red', explain: '焰色表：Na⁺ 金黃色、K⁺ 淡紫（Lilac）、Ca²⁺ 磚紅（Brick-red）、Cu²⁺ 藍綠（Bluish green）。' },
+          { q: '加入 AgNO₃ 及過量稀硝酸後，Cl⁻、Br⁻、I⁻ 沉澱顏色次序為？', options: ['White → Pale yellow/Creamy → Yellow', 'Yellow → White → Pale yellow', 'White → Yellow → Pale yellow', 'Creamy → White → Yellow'], answer: 'White → Pale yellow/Creamy → Yellow', explain: '鹵素沉澱表：AgCl 白色、AgBr 淡黃/奶白、AgI 黃色。' },
+          { q: 'SO₂ 水溶液加入 Bromine water 同 Acidified KMnO₄，顏色變化為？', options: ['兩者皆由有色變 Colourless', '兩者皆變 Green', 'Bromine 變綠；KMnO₄ 變橙', '無顏色變化'], answer: '兩者皆由有色變 Colourless', explain: 'SO₂ 作還原劑：Bromine water 由棕變無色，酸化 KMnO₄ 由紫變無色。' },
+          { q: 'H₂、CO₂ 同 NH₃ 嘅檢驗特徵分別係？', options: ['H₂ 爆鳴聲；CO₂ 令石灰水變乳白；NH₃ 令濕紅石蕊變藍', 'H₂ 令石灰水變白；CO₂ 爆鳴聲；NH₃ 漂白石蕊', '三者皆令濕藍石蕊變紅', '只有 NH₃ 有氣體放出'], answer: 'H₂ 爆鳴聲；CO₂ 令石灰水變乳白；NH₃ 令濕紅石蕊變藍', explain: '氣體檢驗表：H₂ 發出 pop 聲、CO₂ 令石灰水變 milky、NH₃ 令濕紅石蕊變藍。' }
+        ]
+      },
+      {
+        id: 'stage_03_cations_anions',
+        code: '03',
+        title: '陽離子與陰離子電荷配對',
+        subtitle: 'Cations & Anions Charges & Formulae (Img 03)',
+        mode: '⚡ 限時配對挑戰',
+        timeLimit: 60,
+        desc: '快速分辨常見 1+、2+、3+ 陽離子及 1-、2-、3- 陰離子化學式與名稱。',
+        type: 'choice',
+        questions: [
+          { q: '以下邊組離子全部屬於「1+」陽離子？', options: ['Na⁺, K⁺, Ag⁺, NH₄⁺', 'Mg²⁺, Ca²⁺, Zn²⁺, Cu²⁺', 'Al³⁺, Fe³⁺, Cr³⁺, NH₄⁺', 'Ba²⁺, Pb²⁺, Ag⁺, K⁺'], answer: 'Na⁺, K⁺, Ag⁺, NH₄⁺', explain: '1+ 陽離子包括 Na⁺、K⁺、Cu⁺、Ag⁺、Hg⁺、H⁺、NH₄⁺。' },
+          { q: '以下邊組離子全部屬於「1-」陰離子？', options: ['NO₃⁻, HCO₃⁻, MnO₄⁻, ClO⁻', 'SO₄²⁻, SO₃²⁻, CO₃²⁻, CrO₄²⁻', 'PO₄³⁻, N³⁻, P³⁻, NO₃⁻', 'O²⁻, S²⁻, OH⁻, Cr₂O₇²⁻'], answer: 'NO₃⁻, HCO₃⁻, MnO₄⁻, ClO⁻', explain: '1- 陰離子包括 H⁻、Cl⁻、Br⁻、I⁻、OH⁻、NO₃⁻、NO₂⁻、HCO₃⁻、HSO₄⁻、CN⁻、MnO₄⁻、ClO₃⁻、ClO⁻。' },
+          { q: '以下邊組離子全部屬於「2-」陰離子？', options: ['O²⁻, S²⁻, SO₄²⁻, CO₃²⁻, Cr₂O₇²⁻', 'Cl⁻, Br⁻, I⁻, OH⁻, NO₃⁻', 'PO₄³⁻, N³⁻, SO₄²⁻, CO₃²⁻', 'NH₄⁺, Zn²⁺, Ba²⁺, SO₃²⁻'], answer: 'O²⁻, S²⁻, SO₄²⁻, CO₃²⁻, Cr₂O₇²⁻', explain: '2- 陰離子包括 O²⁻、S²⁻、SO₄²⁻、SO₃²⁻、SiO₃²⁻、CO₃²⁻、CrO₄²⁻、Cr₂O₇²⁻。' },
+          { q: '以下邊組離子全部屬於「3+」陽離子？', options: ['Al³⁺, Fe³⁺, Cr³⁺', 'Fe²⁺, Cu²⁺, Zn²⁺', 'Na⁺, Mg²⁺, Al³⁺', 'Ag⁺, Pb²⁺, Cr³⁺'], answer: 'Al³⁺, Fe³⁺, Cr³⁺', explain: '3+ 陽離子表列為 Al³⁺、Fe³⁺、Cr³⁺。' }
+        ]
+      },
+      {
+        id: 'stage_04_redox_agents_a',
+        code: '04',
+        title: '氧化劑與還原劑變化（一）',
+        subtitle: 'Oxidizing & Reducing Agents Table A (Img 04)',
+        mode: '🎯 準繩度挑戰',
+        timeLimit: 75,
+        desc: '掌握常見氧化劑與還原劑嘅顏色轉變、半方程式及氧化數（O.N.）升降。',
+        type: 'choice',
+        questions: [
+          { q: '酸化高錳酸鉀（MnO₄⁻(aq)）作氧化劑時，Mn 由 +7 變為 +2，顏色由 purple 變為？', options: ['colourless（或 very pale pink）', 'green', 'orange', 'reddish brown'], answer: 'colourless（或 very pale pink）', explain: 'MnO₄⁻ (+7) 還原為 Mn²⁺ (+2)，呈無色或極淺粉紅色。' },
+          { q: '濃硝酸（Concentrated nitric acid）作氧化劑時，NO₃⁻（+5）會生成咩氣體及顏色？', options: ['NO₂(g)（+4），reddish brown（紅棕色）', 'NO(g)（+2），colourless', 'SO₂(g)（+4），colourless', 'Cl₂(g)（0），pale green'], answer: 'NO₂(g)（+4），reddish brown（紅棕色）', explain: '濃硝酸還原產物為紅棕色 NO₂(g)，氧化數由 +5 降至 +4。' },
+          { q: 'Iron(II) salts 作還原劑時，Fe²⁺（+2）氧化為 Fe³⁺（+3），顏色變化為？', options: ['pale green 變 yellow', 'yellow 變 pale green', 'blue 變 colourless', 'purple 變 colourless'], answer: 'pale green 變 yellow', explain: 'Fe²⁺(aq) 呈淡綠色（pale green），氧化成 Fe³⁺(aq) 呈黃色（yellow）。' },
+          { q: 'Iodides（I⁻(aq)）作還原劑氧化成 I₂(aq) 時，顏色由 colourless 變為？', options: ['brown（棕色）', 'purple（紫色）', 'green（綠色）', 'orange（橙色）'], answer: 'brown（棕色）', explain: 'I⁻（-1）氧化成 I₂（0），水溶液中呈棕色（brown）。' }
+        ]
+      },
+      {
+        id: 'stage_05_redox_agents_b',
+        code: '05',
+        title: '氧化劑與還原劑變化（二）',
+        subtitle: 'Oxidizing & Reducing Agents Table B (Img 05)',
+        mode: '🔥 連擊挑戰',
+        timeLimit: 75,
+        desc: '鞏固酸化重鉻酸鉀、稀/濃硝酸、濃硫酸、硫化物及氫化物等氧化還原變化。',
+        type: 'choice',
+        questions: [
+          { q: '酸化重鉻酸鉀（Cr₂O₇²⁻(aq)）作氧化劑時，Cr 由 +6 變為 +3，顏色由 orange 變為？', options: ['green（綠色）', 'yellow（黃色）', 'purple（紫色）', 'blue（藍色）'], answer: 'green（綠色）', explain: 'Cr₂O₇²⁻（橙色，+6）被還原為 Cr³⁺（綠色，+3）。' },
+          { q: '稀硝酸（Dilute nitric acid）作氧化劑時，NO₃⁻（+5）生成咩氣體？', options: ['NO(g)（+2，colourless）', 'NO₂(g)（+4，reddish brown）', 'NH₃(g)（-3）', 'N₂(g)（0）'], answer: 'NO(g)（+2，colourless）', explain: '稀硝酸一般生成無色 NO(g)，氧化數由 +5 變為 +2。' },
+          { q: 'Sulphur dioxide（SO₂）與 Sulphites（SO₃²⁻）作還原劑時，硫嘅氧化數由 +4 升至？', options: ['+6（SO₄²⁻）', '+2', '0', '+5'], answer: '＋6（SO₄²⁻）'.replace('＋', '+'), explain: 'SO₂ 及 SO₃²⁻ 中 S 為 +4，被氧化成 SO₄²⁻ 中 S 為 +6。' },
+          { q: 'Bromine（Br₂(aq)）作氧化劑時，由 yellow/brown 變為？', options: ['colourless（Br⁻(aq)）', 'purple', 'orange', 'green'], answer: 'colourless（Br⁻(aq)）', explain: 'Br₂（0）還原成 Br⁻（-1），溶液由黃/棕色變無色。' }
+        ]
+      },
+      {
+        id: 'stage_06_catalysis_and_industrial',
+        code: '06',
+        title: '催化反應與工業氣體合成',
+        subtitle: 'Catalysis, Haber & Methanol Processes (Img 06)',
+        mode: '🎯 準繩度挑戰',
+        timeLimit: 75,
+        desc: '考核 S₂O₈²⁻ + 2I⁻ 催化、H₂O₂ 分解、哈柏法、甲醇生產及煤氣製造條件。',
+        type: 'choice',
+        questions: [
+          { q: 'S₂O₈²⁻ 與 I⁻ 反應緩慢，加入 Fe²⁺ 離子作催化劑時，分步反應為？', options: ['S₂O₈²⁻ + 2Fe²⁺ → 2SO₄²⁻ + 2Fe³⁺ 及 2Fe³⁺ + 2I⁻ → 2Fe²⁺ + I₂', 'Fe²⁺ 直接氧化 I⁻ 為 IO₃⁻', 'S₂O₈²⁻ 先分解成 O₂', '無需改變反應途徑'], answer: 'S₂O₈²⁻ + 2Fe²⁺ → 2SO₄²⁻ + 2Fe³⁺ 及 2Fe³⁺ + 2I⁻ → 2Fe²⁺ + I₂', explain: 'Fe²⁺ 與 Fe³⁺ 提供較低活化能嘅替代反應途徑，加快同電荷負離子間反應。' },
+          { q: '哈柏法（Haber process）合成氨（NH₃）嘅典型條件同催化劑係？', options: ['450°C, 200 atm，finely divided iron（細分鐵）', '850°C, 10-20 atm，Nickel oxide', '250°C, 50-100 atm，Cu/ZnO/Al₂O₃', '700°C，hot nickel catalyst'], answer: '450°C, 200 atm，finely divided iron（細分鐵）', explain: '哈柏法：N₂(g) + 3H₂(g) ⇌ 2NH₃(g)，450°C、200 atm、細分鐵催化劑（ΔH = -92 kJ mol⁻¹）。' },
+          { q: '雙氧水（H₂O₂(aq)）分解生成 O₂(g) 與 H₂O(l)，常用咩催化劑？', options: ['MnO₂（二氧化錳）', 'Pt', 'V₂O₅', 'Cu/ZnO'], answer: 'MnO₂（二氧化錳）', explain: '2H₂O₂(aq) → 2H₂O(l) + O₂(g)，常用 MnO₂ 加速分解。' },
+          { q: '甲醇（Methanol）合成壓縮合成氣（CO + 2H₂ → CH₃OH）嘅條件與催化劑係？', options: ['250°C, 50-100 atm，Cu/ZnO/Al₂O₃', '450°C, 200 atm，Iron', '700°C，Nickel', '180°C，Conc. H₂SO₄'], answer: '250°C, 50-100 atm，Cu/ZnO/Al₂O₃', explain: '甲醇合成第二步：250°C、50-100 atm，使用 Cu/ZnO/Al₂O₃ 催化劑。' }
+        ]
+      },
+      {
+        id: 'stage_07_reducing_power_order',
+        code: '07',
+        title: '還原劑強弱排序戰',
+        subtitle: 'Reducing Power Ordering Challenge (Img 07)',
+        mode: '🎯 準繩度排序（由強到弱）',
+        timeLimit: 90,
+        desc: '根據氧化還原電化序圖表，將還原劑由最強（Strong reducing agents）排到最弱。',
+        type: 'order',
+        questions: [
+          {
+            title: '將以下還原劑由「最強還原力」排到「最弱還原力」',
+            orderDesc: '最強還原劑 → 最弱還原劑',
+            items: [
+              { id: 'Li', label: 'Li(s)', hint: '電化序頂部，極強還原劑' },
+              { id: 'Na', label: 'Na(s)', hint: '第 I 族活潑金屬' },
+              { id: 'Zn', label: 'Zn(s)', hint: '中等活性金屬' },
+              { id: 'Cu', label: 'Cu(s)', hint: '活性較低金屬' },
+              { id: 'Cl_neg', label: 'Cl⁻(aq)', hint: '電化序底部，極弱還原劑' }
+            ],
+            explanation: '圖表 #7 顯示由上至下還原力減弱：Li > K > Ca > Na > Mg > Al > Zn > Fe > Pb > H₂ > SO₂ > Cu > I⁻ > Fe²⁺ > Br⁻ > Cl⁻。'
+          }
+        ]
+      },
+      {
+        id: 'stage_08_oxidation_number',
+        code: '08',
+        title: '氧化數規則速算',
+        subtitle: 'Oxidation Number Rules (Img 08)',
+        mode: '⚡ 限時規則挑戰',
+        timeLimit: 60,
+        desc: '熟記第 I 族、第 II 族、氫、氟及氧（含特例 OF₂ 與 H₂O₂）嘅氧化數。',
+        type: 'choice',
+        questions: [
+          { q: '所有第 I 族元素（如 Na）及第 II 族元素（如 Ca）喺化合物中嘅氧化數分別係？', options: ['+1 同 +2', '+2 同 +1', '-1 同 -2', '+1 同 +3'], answer: '+1 同 +2', explain: 'Group I 元素氧化數為 +1，Group II 元素氧化數為 +2。' },
+          { q: '氫（Hydrogen）喺共價化合物同金屬氫化物（如 NaH）中嘅氧化數分別係？', options: ['+1 同 -1', '-1 同 +1', '+1 同 +1', '-1 同 -1'], answer: '+1 同 -1', explain: '共價化合物中 H 通常為 +1；金屬氫化物（如 NaH）中 H 為 -1。' },
+          { q: '氟（Fluorine）喺任何化合物中嘅氧化數都係？', options: ['-1', '+1', '0', '-2'], answer: '-1', explain: '氟電負度最高，喺任何化合物中氧化數皆為 -1。' },
+          { q: '氧喺一般化合物為 -2，但喺 OF₂ 同 H₂O₂ 中分別係？', options: ['OF₂ 為 +2；H₂O₂ 為 -1', 'OF₂ 為 -1；H₂O₂ 為 +2', '兩者皆為 -2', '兩者皆為 +1'], answer: 'OF₂ 為 +2；H₂O₂ 為 -1', explain: 'OF₂ 中因 F 為 -1，故 O 為 +2；過氧化物 H₂O₂ 中 O 為 -1。' }
+        ]
+      },
+      {
+        id: 'stage_09_functional_groups',
+        code: '09',
+        title: '官能基與同系列辨識',
+        subtitle: 'Functional Groups & Homologous Series (Img 09)',
+        mode: '🔥 連擊挑戰',
+        timeLimit: 75,
+        desc: '辨認 alkane、alkene、alkyne、haloalkane、alkanol、alkanal、amine、alkanoic acid、acyl chloride、amide 及 ester。',
+        type: 'choice',
+        questions: [
+          { q: '一般通式為 CₙH₂ₙ 嘅同系列係邊種？', options: ['Alkene（烯烴）', 'Alkane（烷烴）', 'Alkyne（炔烴）', 'Ester（酯）'], answer: 'Alkene（烯烴）', explain: 'Alkene 通式為 CₙH₂ₙ（含 C=C 雙鍵），Alkane 為 CₙH₂ₙ₊₂，Alkyne 為 CₙH₂ₙ₋₂。' },
+          { q: '官能基為 –CHO、通式為 RCHO 嘅同系列係？', options: ['Alkanal（醛）', 'Alkanol（醇）', 'Alkanoic acid（羧酸）', 'Amide（酰胺）'], answer: 'Alkanal（醛）', explain: '–CHO 醛基對應 Alkanal（通式 RCHO）。' },
+          { q: '官能基為 –COCl、通式為 RCOCl 嘅同系列係？', options: ['Acyl chloride（酰氯）', 'Haloalkane（鹵代烷）', 'Ester（酯）', 'Amine（胺）'], answer: 'Acyl chloride（酰氯）', explain: '–COCl 官能基對應 Acyl chloride（通式 RCOCl）。' },
+          { q: '通式為 RCOOR′ 嘅同系列係？', options: ['Ester（酯）', 'Amide（酰胺）', 'Alkanoic acid', 'Alkanal'], answer: 'Ester（酯）', explain: 'RCOOR′ 為 Ester（酯）嘅一般通式。' }
+        ]
+      },
+      {
+        id: 'stage_10_metal_oxygen_reaction',
+        code: '10',
+        title: '金屬與氧氣反應觀察',
+        subtitle: 'Metal Reactions with Oxygen (Img 10)',
+        mode: '🎯 準繩度挑戰',
+        timeLimit: 75,
+        desc: '掌握 K、Na、Ca、Mg、Al、Zn、Fe、Pb、Cu、Hg、Ag、Au 與氧氣反應嘅火焰與固體顏色。',
+        type: 'choice',
+        questions: [
+          { q: 'K、Na 同 Ca 在氧氣中燃燒時，分別呈現咩火焰顏色？', options: ['K 淡紫（Lilac）；Na 金黃（Golden yellow）；Ca 磚紅（Brick-red）', 'K 金黃；Na 磚紅；Ca 淡紫', '三者皆為耀眼白光', '三者皆無火焰'], answer: 'K 淡紫（Lilac）；Na 金黃（Golden yellow）；Ca 磚紅（Brick-red）', explain: 'K 燃燒呈 lilac flame、Na 呈 golden yellow flame、Ca 呈 brick-red flame。' },
+          { q: 'ZnO（氧化鋅）同 PbO（氧化鉛(II)）喺「熱」同「冷」狀態下顏色分別係？', options: ['ZnO 熱黃冷白；PbO 熱橙冷黃', 'ZnO 熱白冷黃；PbO 熱黃冷橙', '兩者皆熱黑冷白', '兩者皆不變色'], answer: 'ZnO 熱黃冷白；PbO 熱橙冷黃', explain: '圖表 #10：ZnO 粉末熱時黃（yellow）、冷時白（white）；PbO 熱時橙（orange）、冷時黃（yellow）。' },
+          { q: 'Cu 與氧氣加熱反應生成 CuO，表面會？', options: ['變黑（Surface turns black）', '生成紅色固體', '生成白色固體', '無明顯變化'], answer: '變黑（Surface turns black）', explain: '銅加熱氧化生成黑色氧化銅(II)（CuO）。' },
+          { q: 'Ag 同 Au 與氧氣反應嘅情況係？', options: ['No reaction（無反應）', '劇烈燃燒', '生成黑色氧化物', '生成黃色沉澱'], answer: 'No reaction（無反應）', explain: '銀（Ag）同金（Au）活性極低，喺一般情況下與氧氣無反應。' }
+        ]
+      },
+      {
+        id: 'stage_11_organic_pathways',
+        code: '11',
+        title: '有機合成反應與試劑配對',
+        subtitle: 'Organic Reactions, Reagents & Products (Img 11)',
+        mode: '🔥 連擊挑戰',
+        timeLimit: 80,
+        desc: '熟練烷、烯、鹵代烷、醇、醛/酮、羧酸、酯及酰胺嘅轉化試劑與條件。',
+        type: 'choice',
+        questions: [
+          { q: 'Alkane 轉化為 Haloalkane 需要咩試劑與條件？', options: ['Halogens with UV light or heat', 'H₂ / Pt', 'Reflux with NaOH(aq)', 'Conc. H₂SO₄ catalyst'], answer: 'Halogens with UV light or heat', explain: '烷烴與鹵素在紫外光（UV light）或加熱下發生自由基取代反應生成鹵代烷。' },
+          { q: 'Haloalkane 水解生成 Alcohols 嘅常用試劑與條件係？', options: ['Reflux with NaOH(aq)', 'H₂ / Pt', 'K₂Cr₂O₇ / H⁺', 'SOCl₂'], answer: 'Reflux with NaOH(aq)', explain: '鹵代烷與 NaOH(aq) 回流加熱（Reflux）水解生成醇。' },
+          { q: 'Alcohol 脫水（Dehydration）生成 Alkene 嘅條件（如 1° 醇）係？', options: ['Excess conc. H₂SO₄, 180°C', '1. LiAlH₄, dry ether; 2. H₃O⁺', 'Reflux with acid or alkali', 'Cl₂ or Br₂'], answer: 'Excess conc. H₂SO₄, 180°C', explain: '一級醇用過量濃硫酸於 180°C 脫水生成烯烴。' },
+          { q: 'Carboxylic acid 還原成 Alcohol 需要咩試劑？', options: ['1. LiAlH₄, dry ether；2. H₃O⁺', 'K₂Cr₂O₇ / H⁺', 'Cl₂ or Br₂', 'NaOH(aq)'], answer: '1. LiAlH₄, dry ether；2. H₃O⁺', explain: '羧酸可被強還原劑 LiAlH₄（乾醚）還原，再經 H₃O⁺ 酸化生成醇。' }
+        ]
+      },
+      {
+        id: 'stage_12_electronegativity',
+        code: '12',
+        title: '電負度週期表趨勢',
+        subtitle: 'Periodic Table: Electronegativity (Img 12)',
+        mode: '⚡ 限時趨勢挑戰',
+        timeLimit: 60,
+        desc: '掌握元素週期表中電負度（Electronegativity）隨週期與族嘅變化規律。',
+        type: 'choice',
+        questions: [
+          { q: '喺元素週期表中，由左至右同一週期（如 Li → F），電負度一般會？', options: ['逐漸增大（Increasing）', '逐漸減小（Decreasing）', '保持不變', '先減後增'], answer: '逐漸增大（Increasing）', explain: '同一週期由左至右核電荷增加、原子半徑減小，吸引鍵合電子能力增強，電負度上升。' },
+          { q: '喺元素週期表中，由上而下同一族（如 F → Cl → Br → I），電負度一般會？', options: ['逐漸減小（Decreasing）', '逐漸增大', '保持不變', '完全無規律'], answer: '逐漸減小（Decreasing）', explain: '同一族由上而下電子層數增加、屏蔽效應增強，電負度下降。' },
+          { q: '整張元素週期表中，電負度最高嘅元素係？', options: ['Fluorine（F，約 3.98 - 4.0）', 'Oxygen（O）', 'Chlorine（Cl）', 'Cs'], answer: 'Fluorine（F，約 3.98 - 4.0）', explain: '氟（F）係電負度最高嘅元素。' }
+        ]
+      },
+      {
+        id: 'stage_13_reactivity_series',
+        code: '13',
+        title: '金屬活性次序排序',
+        subtitle: 'Reactivity Series of Metals (Img 13)',
+        mode: '🎯 準繩度排序（由最活潑到最不活潑）',
+        timeLimit: 80,
+        desc: '將 K、Na、Ca、Mg、Al、Zn、Fe、Pb、Cu、Hg、Ag、Au 按金屬活性由高至低排列。',
+        type: 'order',
+        questions: [
+          {
+            title: '將以下金屬按「活性由高至低（Most Reactive → Least Reactive）」排列',
+            orderDesc: '最活潑金屬 → 最不活潑金屬',
+            items: [
+              { id: 'K_m', label: 'K（鉀）', hint: 'Group I 金屬' },
+              { id: 'Ca_m', label: 'Ca（鈣）', hint: 'Group II 金屬' },
+              { id: 'Al_m', label: 'Al（鋁）', hint: 'Group III 金屬' },
+              { id: 'Fe_m', label: 'Fe（鐵）', hint: '過渡金屬' },
+              { id: 'Au_m', label: 'Au（金）', hint: '貴金屬，活性最低' }
+            ],
+            explanation: '金屬活性次序：K > Na > Ca > Mg > Al > Zn > Fe > Pb > Cu > Hg > Ag > Au。'
+          }
+        ]
+      },
+      {
+        id: 'stage_14_sheng_wan_nu_hen_tong',
+        code: '14',
+        title: '「生完女很痛」沉澱溶解戰',
+        subtitle: 'Excess NaOH & Excess NH₃ Solubility (Img 14)',
+        mode: '🔥 連擊挑戰',
+        timeLimit: 70,
+        desc: '熟練「生完女很痛」（Zn, Pb, Al, Ag, Cu）遇過量 NaOH 與過量 NH₃ 嘅溶解結果（✓ / ✗）。',
+        type: 'choice',
+        questions: [
+          { q: '「生完女很痛」中，遇「Excess NaOH」會溶解（✓）嘅係邊三種？', options: ['生（Zn）、完（Pb）、女（Al）', '很（Ag）、痛（Cu）、生（Zn）', '完（Pb）、女（Al）、痛（Cu）', '全部皆會溶解'], answer: '生（Zn）、完（Pb）、女（Al）', explain: 'Excess NaOH 溶解：Zn、Pb、Al（✓）；Ag、Cu 不溶（✗）。' },
+          { q: '「生完女很痛」中，遇「Excess NH₃」會溶解（✓）嘅係邊三種？', options: ['生（Zn）、很（Ag）、痛（Cu）', '生（Zn）、完（Pb）、女（Al）', '完（Pb）、女（Al）、很（Ag）', '只有 Ag 同 Cu'], answer: '生（Zn）、很（Ag）、痛（Cu）', explain: 'Excess NH₃ 溶解：Zn、Ag、Cu（✓）；Pb、Al 不溶（✗）。' },
+          { q: 'Pb 同 Al 遇過量 NaOH 與過量 NH₃ 嘅結果係？', options: ['Excess NaOH（✓），Excess NH₃（✗）', 'Excess NaOH（✗），Excess NH₃（✓）', '兩者皆（✓）', '兩者皆（✗）'], answer: 'Excess NaOH（✓），Excess NH₃（✗）', explain: 'Pb 與 Al 在過量 NaOH 中溶解（✓），但在過量 NH₃ 中不溶（✗）。' }
+        ]
+      },
+      {
+        id: 'stage_15_periodic_states',
+        code: '15',
+        title: '元素週期表與常溫物態',
+        subtitle: 'Periodic Table & States at Room Temp (Img 15)',
+        mode: '⚡ 限時辨識挑戰',
+        timeLimit: 60,
+        desc: '分辨常溫下呈固態、液態（Hg、Br）或氣態嘅元素及週期表分區。',
+        type: 'choice',
+        questions: [
+          { q: '常溫（room temperature）下，唯一呈液態嘅金屬同非金屬元素分別係？', options: ['Hg（汞）同 Br（溴）', 'Na 同 Cl', 'Fe 同 I', 'Al 同 O'], answer: 'Hg（汞）同 Br（溴）', explain: '常溫下液態元素主要為金屬汞（Hg）及非金屬溴（Br）。' },
+          { q: '第 18 族（如 He, Ne, Ar, Kr, Xe, Rn）屬於咩類別元素？', options: ['Noble gases（貴氣體）', 'Alkali metals（鹼金屬）', 'Halogens（鹵素）', 'Alkaline earth metals'], answer: 'Noble gases（貴氣體）', explain: '第 18 族元素為 Noble gases（貴氣體）。' },
+          { q: '第 1 族（不含 H）及第 2 族元素分別稱為？', options: ['Alkali metals 同 Alkaline earth metals', 'Halogens 同 Noble gases', 'Transition metals 同 Lanthanoids', 'Metalloids 同 Nonmetals'], answer: 'Alkali metals 同 Alkaline earth metals', explain: '第 1 族為 Alkali metals，第 2 族為 Alkaline earth metals。' }
+        ]
+      },
+      {
+        id: 'stage_16_molecular_shapes',
+        code: '16',
+        title: 'VSEPR 分子形狀配對',
+        subtitle: 'Electron Domains & Molecular Shapes (Img 16)',
+        mode: '🎯 準繩度挑戰',
+        timeLimit: 75,
+        desc: '根據中心原子電子雲數目與孤電子對數目，判斷 BeF₂、BF₃、CH₄、NH₃、H₂O、PCl₅、SF₆ 分子形狀。',
+        type: 'choice',
+        questions: [
+          { q: 'BeF₂（中心 2 電子雲，0 孤電子對）同 PCl₅（中心 5 電子雲，0 孤電子對）形狀分別係？', options: ['Linear 同 Trigonal bipyramidal', 'Bent 同 Octahedral', 'Tetrahedral 同 Linear', 'Trigonal planar 同 Bent'], answer: 'Linear 同 Trigonal bipyramidal', explain: 'BeF₂ 為直線形（Linear），PCl₅ 為三角雙錐體形（Trigonal bipyramidal）。' },
+          { q: 'CH₄（0 孤電子對）、NH₃（1 孤電子對）、H₂O（2 孤電子對）分子形狀分別係？', options: ['Tetrahedral、Trigonal pyramidal、V-Shaped (Bent)', 'Linear、Bent、Tetrahedral', 'Trigonal planar、Linear、Bent', 'Octahedral、Tetrahedral、Linear'], answer: 'Tetrahedral、Trigonal pyramidal、V-Shaped (Bent)', explain: '電子雲排斥皆基於四面體幾何，隨孤電子對增加依次變為 Tetrahedral、Trigonal pyramidal、V-Shaped (Bent)。' },
+          { q: 'SF₆ 中心硫原子有 6 對電子雲、0 對孤電子對，分子形狀係？', options: ['Octahedral（八面體形）', 'Tetrahedral（四面體形）', 'Trigonal bipyramidal', 'Linear'], answer: 'Octahedral（八面體形）', explain: 'SF₆ 呈八面體形（Octahedral），鍵角 90°。' }
+        ]
+      },
+      {
+        id: 'stage_17_thermoplastics',
+        code: '17',
+        title: '熱塑性聚合物特性與用途',
+        subtitle: 'Thermoplastics Properties & Uses (Img 17)',
+        mode: '🔥 連擊挑戰',
+        timeLimit: 75,
+        desc: '辨認 PE、PS、PVC、Perspex、PTFE（Teflon）、Polyester 及 Nylon 嘅特性與用途。',
+        type: 'choice',
+        questions: [
+          { q: '具有高耐熱、高抗化學腐蝕、表面光滑防黏特性，常用作易潔鑊（Non-stick frying pans）嘅係？', options: ['PTFE / Teflon（聚四氟乙烯）', 'PVC', 'Polystyrene（PS）', 'Nylon'], answer: 'PTFE / Teflon（聚四氟乙烯）', explain: 'PTFE（Teflon）化學性質極穩定、摩擦系數低，常用作不黏鍋塗層。' },
+          { q: '高度透明、不易刮花，可作玻璃代用品（如飛機窗、眼鏡片）嘅熱塑性塑膠係？', options: ['Perspex / Acrylic', 'Polythene（PE）', 'Nylon', 'PVC'], answer: 'Perspex / Acrylic', explain: 'Perspex（有機玻璃/亞加力）高透明度且抗刮花，常用作玻璃替代品。' },
+          { q: '可發泡成泡沫塑膠（Plastic foam）作隔熱與飯盒/杯，但較硬且脆嘅係？', options: ['Polystyrene（PS）', 'Polythene（PE）', 'Polyester', 'PTFE'], answer: 'Polystyrene（PS）', explain: 'Polystyrene（PS）可製成發泡聚苯乙烯（發泡膠），具良好隔熱性。' },
+          { q: '常用作水管、電線絕緣層或雨衣，加增塑劑後變柔軟嘅係？', options: ['Polyvinyl chloride（PVC）', 'Perspex', 'Teflon', 'Polyester'], answer: 'Polyvinyl chloride（PVC）', explain: 'PVC 具良好電絕緣性，常用作喉管與電線外皮。' }
+        ]
+      },
+      {
+        id: 'stage_18_solubility_rules',
+        code: '18',
+        title: '離子化合物溶解度規則',
+        subtitle: 'Solubility of Ionic Compounds (Img 18)',
+        mode: '⚡ 限時判定挑戰',
+        timeLimit: 70,
+        desc: '熟練 First Priority 必溶離子、Second Priority 難溶離子及 CaSO₄、BaSO₄、BaSO₃、PbCl₂ 特例。',
+        type: 'choice',
+        questions: [
+          { q: '溶解度規則中，First Priority（必定溶於水）包含邊啲離子？', options: ['K⁺, Na⁺, NH₄⁺ 及 NO₃⁻, HCO₃⁻', 'Pb²⁺, Ag⁺ 及 O²⁻, OH⁻, CO₃²⁻', 'Ba²⁺, Ca²⁺ 及 SO₄²⁻, SO₃²⁻', '所有氯化物與硫酸鹽'], answer: 'K⁺, Na⁺, NH₄⁺ 及 NO₃⁻, HCO₃⁻', explain: 'First Priority 包括 K⁺、Na⁺、NH₄⁺、NO₃⁻、HCO₃⁻。' },
+          { q: '以下邊組化合物屬於圖表 #18 嘅「Special Case（特例）」？', options: ['CaSO₄（微溶）、BaSO₄、BaSO₃、PbCl₂（加熱溶於水）', 'NaNO₃、KCl、NH₄NO₃', 'CuSO₄、FeCl₃、Zn(NO₃)₂', 'MgO、CaCO₃、AgNO₃'], answer: 'CaSO₄（微溶）、BaSO₄、BaSO₃、PbCl₂（加熱溶於水）', explain: 'CaSO₄ 稍溶於水，BaSO₄、BaSO₃ 難溶，PbCl₂ 遇熱溶解度顯著增加（PbCl₂(s) → heat → PbCl₂(aq)）。' },
+          { q: '根據 Second Priority，以下邊類離子組成嘅化合物通常難溶於水？', options: ['含 Pb²⁺、Ag⁺，或含 O²⁻、OH⁻、CO₃²⁻（除 Group I / NH₄⁺ 外）', '所有含 NO₃⁻ 嘅化合物', '所有含 Na⁺ 嘅化合物', '所有含 HCO₃⁻ 嘅化合物'], answer: '含 Pb²⁺、Ag⁺，或含 O²⁻、OH⁻、CO₃²⁻（除 Group I / NH₄⁺ 外）', explain: 'Pb²⁺、Ag⁺ 及 O²⁻、OH⁻、CO₃²⁻ 屬 Second Priority 難溶類別（優先級低於 K⁺、Na⁺、NH₄⁺）。' }
+        ]
+      }
+    ];
+
+    // 2. 初始化 18 個關卡嘅獨立龍虎榜與模組清單
+    const MODULES = STAGE_18_DATA.map((st, idx) => ({
+      id: st.id,
+      code: st.code,
+      title: `第${st.code}關：${st.title}`,
+      subtitle: st.subtitle,
+      modeLabel: st.mode,
+      badgeColor:
+        idx % 4 === 0
+          ? 'bg-sky-500/20 text-sky-300'
+          : idx % 4 === 1
+          ? 'bg-emerald-500/20 text-emerald-300'
+          : idx % 4 === 2
+          ? 'bg-amber-500/20 text-amber-300'
+          : 'bg-purple-500/20 text-purple-300',
+      desc: st.desc,
+      defaultLeaders: [
+        { name: 'ChemKing_HK', score: 900 + (idx % 5) * 80, accuracy: '96%' },
+        { name: 'DSE_Ace', score: 780 + (idx % 4) * 60, accuracy: '90%' },
+        { name: 'LabRookie', score: 600 + (idx % 3) * 50, accuracy: '84%' }
+      ]
+    }));
+
+    const initialLeaderboards = {};
+    MODULES.forEach((m) => {
+      initialLeaderboards[m.id] = [...m.defaultLeaders];
+    });
+
+    // 3. 應用程式記憶體狀態
+    const state = {
+      playerName: 'Alex_Chem101',
+      totalScore: 0,
+      soundEnabled: true,
+      activeTab: 'lobby',
+      leaderboardModule: MODULES[0].id,
+      mistakes: [],
+      leaderboards: initialLeaderboards,
+      game: {
+        moduleId: null,
+        score: 0,
+        streak: 0,
+        maxStreak: 0,
+        correctCount: 0,
+        totalAnswered: 0,
+        lives: 3,
+        timeLeft: 60,
+        timerId: null,
+        currentQuestion: null,
+        answered: false,
+        sortPool: [],
+        sortSelected: []
+      }
+    };
+
+    // 3. 音效產生器（Tone.js）
+    let synth = null;
+    async function playTone(type) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!synth && window.Tone) {
+          await Tone.start();
+          synth = new Tone.PolySynth(Tone.Synth).toDestination();
+          synth.volume.value = -10;
+        }
+        if (!synth) return;
+        if (type === 'correct') {
+          synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n');
+        } else if (type === 'wrong') {
+          synth.triggerAttackRelease(['A3', 'G#3'], '8n');
+        } else if (type === 'finish') {
+          synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '8n');
+        }
+      } catch (err) {
+        // 忽略瀏覽器尚未互動導致的音訊限制
+      }
+    }
+
+    // 4. 分頁與 UI 渲染
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-view').forEach((el) => {
+        el.classList.toggle('hidden', el.id !== `tab-${tabName}`);
+      });
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-tab rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow'
+          : 'nav-tab rounded-xl border border-sky-400/25 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-sky-400';
+      });
+      document.querySelectorAll('.mobile-nav').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'mobile-nav flex flex-col items-center text-xs font-bold text-sky-400'
+          : 'mobile-nav flex flex-col items-center text-xs font-semibold text-slate-300';
+      });
+
+      if (tabName === 'leaderboard') renderLeaderboard();
+      if (tabName === 'review') renderReviewBook();
+      if (tabName === 'reference') renderReference();
+    }
+
+    function updateHeaderStats() {
+      document.getElementById('playerNameDisplay').textContent = state.playerName;
+      document.getElementById('totalScoreDisplay').textContent = state.totalScore.toLocaleString();
+      document.getElementById('mistakeCountDisplay').textContent = state.mistakes.length;
+
+      let rank = 'LV.1 Trainee';
+      if (state.totalScore >= 2000) rank = 'LV.5 Chem Master';
+      else if (state.totalScore >= 1200) rank = 'LV.4 Senior Chemist';
+      else if (state.totalScore >= 600) rank = 'LV.3 Lab Analyst';
+      else if (state.totalScore >= 250) rank = 'LV.2 Apprentice';
+      document.getElementById('playerRankBadge').textContent = rank;
+    }
+
+    function renderModuleCards() {
+      const grid = document.getElementById('moduleCardsGrid');
+      grid.innerHTML = MODULES.map((mod, idx) => {
+        const topTwo = [...state.leaderboardModule ? state.leaderboards[mod.id] : mod.defaultLeaders]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 2);
+
+        const cartoonIcons = [
+          '🧪', '🔥', '⚡', '🧲', '🫧', '🏭',
+          '🪜', '🔢', '🧬', '🎇', '⚗️', '🌐',
+          '🏋️', '🧊', '🪐', '🔮', '🧴', '💧'
+        ];
+        const cardIcon = cartoonIcons[idx % cartoonIcons.length];
+
+        return `
+          <div class="lab-card flex flex-col justify-between p-5">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-300/20 text-xl cartoon-outline">${cardIcon}</span>
+                  <span class="rounded-lg px-2.5 py-1 text-xs font-bold ${mod.badgeColor}">${mod.modeLabel}</span>
+                </div>
+                <button type="button" onclick="openModuleLeaderboard('${mod.id}')" class="rounded-lg bg-slate-900/90 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-slate-800">
+                  🏆 專題榜
+                </button>
+              </div>
+              <h3 class="mt-3 text-lg font-extrabold text-white sm:text-xl">${mod.title}</h3>
+              <p class="text-xs font-medium text-sky-300/90">${mod.subtitle}</p>
+              <p class="mt-2.5 text-sm text-slate-300">${mod.desc}</p>
+            </div>
+
+            <div class="mt-5 border-t border-slate-700/70 pt-3.5">
+              <div class="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                <span>🥇 ${topTwo[0]?.name || '-'} (${topTwo[0]?.score || 0} pts)</span>
+                <span>🥈 ${topTwo[1]?.name || '-'} (${topTwo[1]?.score || 0} pts)</span>
+              </div>
+              <button type="button" onclick="startModule('${mod.id}')" class="w-full rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-sm font-extrabold text-white shadow hover:from-sky-400 hover:to-blue-500">
+                進入訓練 →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openModuleLeaderboard(moduleId) {
+      state.leaderboardModule = moduleId;
+      switchTab('leaderboard');
+    }
+
+    function renderLeaderboard() {
+      const modId = state.leaderboardModule;
+      const tabsContainer = document.getElementById('leaderboardModuleTabs');
+      tabsContainer.innerHTML = MODULES.map((m) => {
+        const active = m.id === modId;
+        return `
+          <button type="button" onclick="openModuleLeaderboard('${m.id}')" class="rounded-xl px-3 py-2 text-xs font-bold ${
+            active
+              ? 'bg-amber-400 text-slate-950 shadow'
+              : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-400/50'
+          }">
+            ${m.title.slice(0, 8)}
+          </button>
+        `;
+      }).join('');
+
+      const modInfo = MODULES.find((m) => m.id === modId);
+      const rows = [...(state.leaderboards[modId] || [])].sort((a, b) => b.score - a.score);
+      const listEl = document.getElementById('leaderboardList');
+
+      listEl.innerHTML = `
+        <div class="mb-2 text-sm font-bold text-amber-300">目前查看：${modInfo.title}（${modInfo.modeLabel}）</div>
+        ${rows
+          .map((entry, idx) => {
+            const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+            const isMe = entry.name === state.playerName;
+            return `
+              <div class="flex items-center justify-between rounded-2xl border ${
+                isMe ? 'border-sky-400 bg-sky-500/15' : 'border-slate-800 bg-slate-950/75'
+              } px-4 py-3">
+                <div class="flex items-center gap-3">
+                  <span class="w-8 text-center text-lg font-black">${medal}</span>
+                  <div>
+                    <div class="text-sm font-bold text-white">
+                      ${entry.name} ${isMe ? '<span class="ml-1 rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] text-sky-300">你</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-400">準繩度：${entry.accuracy}</div>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-base font-extrabold text-amber-300">${entry.score} pts</div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      `;
+    }
+
+    function renderReviewBook() {
+      const listEl = document.getElementById('reviewList');
+      if (state.mistakes.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-6 text-center">
+            <div class="text-2xl">🎉</div>
+            <div class="mt-2 text-base font-bold text-emerald-200">目前未有錯題記錄！</div>
+            <p class="mt-1 text-xs text-emerald-100/80">繼續保持高準繩度，或者去各個專題挑戰更高分。</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.mistakes
+        .map(
+          (item, i) => `
+          <div class="rounded-2xl border border-rose-400/25 bg-slate-950/80 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="rounded-lg bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold text-rose-300">
+                #${i + 1} · ${item.moduleTitle}
+              </span>
+              <button type="button" onclick="startModule('${item.moduleId}')" class="rounded-lg bg-sky-500/20 px-2.5 py-1 text-xs font-bold text-sky-300 hover:bg-sky-500/30">
+                去此專題重練 →
+              </button>
+            </div>
+            <div class="mt-2.5 text-sm font-bold text-white">${item.prompt}</div>
+            <div class="mt-2 text-xs font-semibold text-emerald-300">✅ 正確答案：${item.correctAnswer}</div>
+            <div class="mt-1 text-xs text-slate-300">💡 解析：${item.explanation}</div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function renderReference() {
+      const ionGrid = document.getElementById('refIonColors');
+      ionGrid.innerHTML = HYDRATED_IONS.map(
+        (ion) => `
+        <div class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2">
+          <div>
+            <div class="text-sm font-bold text-white">${ion.symbol}</div>
+            <div class="text-[11px] text-slate-400">${ion.name}</div>
+          </div>
+          <span class="rounded-lg px-2.5 py-1 text-xs font-bold ${
+            ion.textDark ? 'text-slate-950' : 'text-white'
+          }" style="background-color: ${ion.hex}">
+            ${ion.colorName}
+          </span>
+        </div>
+      `
+      ).join('');
+    }
+
+    // 5. 遊戲引擎與出題邏輯
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function startModule(moduleId) {
+      clearInterval(state.game.timerId);
+      const mod = MODULES.find((m) => m.id === moduleId);
+      const stageData = STAGE_18_DATA.find((s) => s.id === moduleId);
+      if (!mod || !stageData) return;
+
+      state.game = {
+        moduleId,
+        score: 0,
+        streak: 0,
+        maxStreak: 0,
+        correctCount: 0,
+        totalAnswered: 0,
+        lives: 3,
+        timeLeft: stageData.timeLimit || 60,
+        timerId: null,
+        currentQuestion: null,
+        answered: false,
+        sortPool: [],
+        sortSelected: []
+      };
+
+      document.getElementById('gameModuleBadge').textContent = mod.title;
+      document.getElementById('gameModuleTitle').textContent = mod.subtitle;
+      document.getElementById('gameModeBadge').textContent = mod.modeLabel;
+      document.getElementById('gameSummaryCard').classList.add('hidden');
+      document.getElementById('questionStage').parentElement.classList.remove('hidden');
+
+      switchTab('game');
+      updateGameHud();
+
+      state.game.timerId = setInterval(() => {
+        state.game.timeLeft -= 1;
+        updateGameHud();
+        if (state.game.timeLeft <= 0) {
+          finishGame('時間到！');
+        }
+      }, 1000);
+
+      nextQuestion();
+    }
+
+    function updateGameHud() {
+      document.getElementById('gameTimerText').textContent = `${state.game.timeLeft}s`;
+      document.getElementById('gameLivesText').textContent = `${state.game.lives}`;
+      document.getElementById('gameStreakText').textContent = `${state.game.streak}`;
+      document.getElementById('gameScoreText').textContent = `${state.game.score}`;
+    }
+
+    function buildQuestionForModule(moduleId) {
+      const stageData = STAGE_18_DATA.find((s) => s.id === moduleId);
+      if (!stageData || !stageData.questions || stageData.questions.length === 0) {
+        return {
+          type: 'choice',
+          visual: null,
+          prompt: '以下邊種離子喺水合狀態呈藍色？',
+          options: ['Cu²⁺', 'Fe²⁺', 'MnO₄⁻', 'Cr₂O₇²⁻'],
+          answer: 'Cu²⁺',
+          explanation: 'Cu²⁺ 水溶液呈藍色。'
+        };
+      }
+
+      const raw = stageData.questions[Math.floor(Math.random() * stageData.questions.length)];
+      if (stageData.type === 'order') {
+        return {
+          type: 'order',
+          prompt: `${raw.title}（請由左至右依序點選：${raw.orderDesc}）`,
+          items: raw.items,
+          answer: raw.items.map((i) => i.label).join(' → '),
+          explanation: raw.explanation
+        };
+      }
+
+      return {
+        type: 'choice',
+        visual: null,
+        prompt: raw.q,
+        options: shuffle(raw.options),
+        answer: raw.answer,
+        explanation: raw.explanation
+      };
+    }
+
+    function nextQuestion() {
+      state.game.answered = false;
+      document.getElementById('feedbackBanner').classList.add('hidden');
+      document.getElementById('nextQuestionBtn').classList.add('hidden');
+
+      const q = buildQuestionForModule(state.game.moduleId);
+      state.game.currentQuestion = q;
+
+      const stage = document.getElementById('questionStage');
+
+      if (q.type === 'order') {
+        state.game.sortPool = shuffle(q.items);
+        state.game.sortSelected = [];
+        renderOrderQuestion(stage, q);
+        return;
+      }
+
+      let visualHtml = '';
+      if (q.visual === 'beaker') {
+        visualHtml = `
+          <div class="mb-5 flex flex-col items-center">
+            <div class="beaker-container cartoon-outline">
+              <div class="liquid-fill" style="background-color: ${q.ion.hex};">
+                <span class="bubble-dot" style="left: 22%; width: 10px; height: 10px; animation-delay: 0s;"></span>
+                <span class="bubble-dot" style="left: 55%; width: 13px; height: 13px; animation-delay: 0.7s;"></span>
+                <span class="bubble-dot" style="left: 74%; width: 8px; height: 8px; animation-delay: 1.3s;"></span>
+              </div>
+            </div>
+            <span class="mt-2 rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-sky-200">${q.ion.symbol} 水溶液</span>
+          </div>
+        `;
+      } else if (q.visual === 'colorOnly') {
+        visualHtml = `
+          <div class="mb-5 flex flex-col items-center">
+            <div class="flex h-24 w-44 items-center justify-center rounded-2xl text-sm font-extrabold cartoon-outline ${
+              q.targetTextDark ? 'text-slate-950' : 'text-white'
+            }" style="background-color: ${q.targetHex};">
+              ${q.targetColorName}
+            </div>
+          </div>
+        `;
+      } else if (q.visual === 'flame') {
+        visualHtml = `
+          <div class="mb-5 flex flex-col items-center">
+            <div class="flame-anim flex h-24 w-16 items-end justify-center rounded-t-full" style="background: radial-gradient(circle at bottom, #fff7ed 15%, ${q.flame.hex} 65%, transparent 100%); box-shadow: 0 0 28px ${q.flame.glow};">
+            </div>
+            <div class="h-8 w-5 rounded-b bg-slate-400 cartoon-outline"></div>
+            <span class="mt-1.5 rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-amber-200">本生燈焰色：${q.flame.ion}</span>
+          </div>
+        `;
+      } else {
+        visualHtml = `
+          <div class="mb-4 flex items-center justify-center gap-2">
+            <span class="cartoon-mascot inline-flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-sky-500/15 px-3.5 py-1 text-xs font-bold text-sky-200">
+              <span>🧑‍🔬</span> 卡通博士提示：細心睇清題目條件！
+            </span>
+          </div>
+        `;
+      }
+
+      stage.innerHTML = `
+        ${visualHtml}
+        <h3 class="text-center text-base font-extrabold text-white sm:text-xl">${q.prompt}</h3>
+        <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          ${q.options
+            .map(
+              (opt, idx) => `
+            <button type="button" data-option="${encodeURIComponent(opt)}" class="option-btn rounded-2xl border border-sky-400/25 bg-slate-900/90 px-4 py-3.5 text-left text-sm font-bold text-slate-100 transition hover:border-sky-400 hover:bg-slate-800">
+              <span class="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-lg bg-sky-500/20 text-xs font-extrabold text-sky-300">${['A', 'B', 'C', 'D'][idx] || idx + 1}</span>
+              ${opt}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      `;
+
+      stage.querySelectorAll('.option-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = decodeURIComponent(btn.dataset.option);
+          handleChoiceAnswer(chosen, q);
+        });
+      });
+    }
+
+    function renderOrderQuestion(stage, q) {
+      stage.innerHTML = `
+        <h3 class="text-center text-base font-extrabold text-white sm:text-xl">${q.prompt}</h3>
+
+        <div class="mt-5">
+          <div class="mb-2 text-xs font-bold text-emerald-300">已選次序（由最強到最弱）：</div>
+          <div id="selectedOrderSlots" class="flex min-h-[58px] flex-wrap items-center gap-2 rounded-2xl border border-dashed border-emerald-400/40 bg-slate-950/70 p-3">
+            ${
+              state.game.sortSelected.length === 0
+                ? '<span class="text-xs text-slate-400">請下方點選項目，按強弱次序排入...</span>'
+                : state.game.sortSelected
+                    .map(
+                      (item, idx) => `
+                  <span class="rounded-xl bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-200">
+                    ${idx + 1}. ${item.label}
+                  </span>
+                `
+                    )
+                    .join('')
+            }
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <div class="mb-2 text-xs font-bold text-sky-300">待排項目（點擊加入）：</div>
+          <div id="poolOrderBtns" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            ${state.game.sortPool
+              .map(
+                (item) => `
+              <button type="button" data-id="${item.id}" class="pool-item-btn rounded-xl border border-sky-400/30 bg-slate-900 px-3.5 py-3 text-left transition hover:border-sky-400 hover:bg-slate-800">
+                <div class="text-sm font-bold text-white">${item.label}</div>
+                <div class="text-[11px] text-slate-400">${item.hint}</div>
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="resetOrderBtn" type="button" class="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-700">
+            重設次序
+          </button>
+          <button id="submitOrderBtn" type="button" ${
+            state.game.sortSelected.length !== q.items.length ? 'disabled' : ''
+          } class="rounded-xl bg-emerald-500 px-5 py-2 text-xs font-extrabold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-emerald-400">
+            提交排序
+          </button>
+        </div>
+      `;
+
+      stage.querySelectorAll('.pool-item-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (state.game.answered) return;
+          const id = btn.dataset.id;
+          const picked = state.game.sortPool.find((x) => x.id === id);
+          if (!picked) return;
+          state.game.sortSelected.push(picked);
+          state.game.sortPool = state.game.sortPool.filter((x) => x.id !== id);
+          renderOrderQuestion(stage, q);
+        });
+      });
+
+      document.getElementById('resetOrderBtn').addEventListener('click', () => {
+        if (state.game.answered) return;
+        state.game.sortPool = shuffle(q.items);
+        state.game.sortSelected = [];
+        renderOrderQuestion(stage, q);
+      });
+
+      document.getElementById('submitOrderBtn').addEventListener('click', () => {
+        if (state.game.answered || state.game.sortSelected.length !== q.items.length) return;
+        const userOrder = state.game.sortSelected.map((x) => x.label).join(' → ');
+        handleChoiceAnswer(userOrder, q);
+      });
+    }
+
+    function handleChoiceAnswer(chosen, q) {
+      if (state.game.answered) return;
+      state.game.answered = true;
+      state.game.totalAnswered += 1;
+
+      const isCorrect = chosen === q.answer;
+      const banner = document.getElementById('feedbackBanner');
+      banner.classList.remove('hidden');
+
+      if (isCorrect) {
+        state.game.correctCount += 1;
+        state.game.streak += 1;
+        if (state.game.streak > state.game.maxStreak) {
+          state.game.maxStreak = state.game.streak;
+        }
+        const earned = 100 + (state.game.streak - 1) * 20;
+        state.game.score += earned;
+        state.totalScore += earned;
+
+        playTone('correct');
+        banner.className = 'mt-5 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 p-4 text-sm text-emerald-100';
+        banner.innerHTML = `
+          <div class="font-extrabold text-emerald-300">✅ 答啱咗！+${earned} 分（連擊 x${state.game.streak}）</div>
+          <div class="mt-1 text-xs text-slate-200">${q.explanation}</div>
+        `;
+      } else {
+        state.game.streak = 0;
+        state.game.lives -= 1;
+        playTone('wrong');
+
+        // 記錄到錯題本（避免重複加入相同題目）
+        const modInfo = MODULES.find((m) => m.id === state.game.moduleId);
+        const exists = state.mistakes.some((m) => m.prompt === q.prompt);
+        if (!exists) {
+          state.mistakes.unshift({
+            id: Date.now(),
+            moduleId: state.game.moduleId,
+            moduleTitle: modInfo ? modInfo.title : '化學專題',
+            prompt: q.prompt,
+            correctAnswer: q.answer,
+            explanation: q.explanation
+          });
+        }
+
+        banner.className = 'mt-5 rounded-2xl border border-rose-400/40 bg-rose-500/15 p-4 text-sm text-rose-100';
+        banner.innerHTML = `
+          <div class="font-extrabold text-rose-300">❌ 差少少！正確答案：${q.answer}</div>
+          <div class="mt-1 text-xs text-slate-200">${q.explanation}</div>
+        `;
+      }
+
+      updateHeaderStats();
+      updateGameHud();
+
+      if (state.game.lives <= 0) {
+        setTimeout(() => finishGame('生命值用盡！'), 750);
+      } else {
+        document.getElementById('nextQuestionBtn').classList.remove('hidden');
+      }
+    }
+
+    function finishGame(reasonText) {
+      clearInterval(state.game.timerId);
+      playTone('finish');
+
+      const modId = state.game.moduleId;
+      const accuracyNum =
+        state.game.totalAnswered > 0
+          ? Math.round((state.game.correctCount / state.game.totalAnswered) * 100)
+          : 0;
+
+      // 更新專題龍虎榜
+      const board = state.leaderboards[modId] || [];
+      const existingIdx = board.findIndex((r) => r.name === state.playerName);
+      if (existingIdx >= 0) {
+        if (state.game.score > board[existingIdx].score) {
+          board[existingIdx].score = state.game.score;
+          board[existingIdx].accuracy = `${accuracyNum}%`;
+        }
+      } else {
+        board.push({
+          name: state.playerName,
+          score: state.game.score,
+          accuracy: `${accuracyNum}%`
+        });
+      }
+      state.leaderboards[modId] = board;
+      renderModuleCards();
+
+      document.getElementById('questionStage').parentElement.classList.add('hidden');
+      const summary = document.getElementById('gameSummaryCard');
+      summary.classList.remove('hidden');
+
+      document.getElementById('summarySubtitle').textContent = `${reasonText} 成績已同步至本專題龍虎榜。`;
+      document.getElementById('summaryScore').textContent = `${state.game.score} pts`;
+      document.getElementById('summaryAccuracy').textContent = `${accuracyNum}%`;
+      document.getElementById('summaryStreak').textContent = `${state.game.maxStreak}`;
+    }
+
+    // 6. 事件綁定
+    document.querySelectorAll('[data-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (state.activeTab === 'game' && el.dataset.tab !== 'game') {
+          clearInterval(state.game.timerId);
+        }
+        switchTab(el.dataset.tab);
+      });
+    });
+
+    document.getElementById('quickLeaderboardBtn').addEventListener('click', () => {
+      switchTab('leaderboard');
+    });
+
+    document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+      state.soundEnabled = !state.soundEnabled;
+      e.currentTarget.textContent = state.soundEnabled ? '🔊 音效開' : '🔇 音效關';
+    });
+
+    // 改名 Modal 控制
+    const nameModal = document.getElementById('nameModal');
+    const nameInput = document.getElementById('nameInput');
+    const nameErrorMsg = document.getElementById('nameErrorMsg');
+
+    document.getElementById('editNameBtn').addEventListener('click', () => {
+      nameInput.value = state.playerName;
+      nameErrorMsg.classList.add('hidden');
+      nameModal.classList.remove('hidden');
+      nameModal.classList.add('flex');
+      nameInput.focus();
+    });
+
+    document.getElementById('cancelNameBtn').addEventListener('click', () => {
+      nameModal.classList.add('hidden');
+      nameModal.classList.remove('flex');
+    });
+
+    document.getElementById('saveNameBtn').addEventListener('click', () => {
+      const val = nameInput.value.trim();
+      if (!val || val.length > 18) {
+        nameErrorMsg.classList.remove('hidden');
+        return;
+      }
+      state.playerName = val;
+      updateHeaderStats();
+      nameModal.classList.add('hidden');
+      nameModal.classList.remove('flex');
+    });
+
+    document.getElementById('nextQuestionBtn').addEventListener('click', nextQuestion);
+    document.getElementById('quitGameBtn').addEventListener('click', () => {
+      clearInterval(state.game.timerId);
+      switchTab('lobby');
+    });
+    document.getElementById('viewModuleBoardBtn').addEventListener('click', () => {
+      clearInterval(state.game.timerId);
+      openModuleLeaderboard(state.game.moduleId);
+    });
+    document.getElementById('replayGameBtn').addEventListener('click', () => {
+      startModule(state.game.moduleId);
+    });
+    document.getElementById('summaryLeaderboardBtn').addEventListener('click', () => {
+      openModuleLeaderboard(state.game.moduleId);
+    });
+    document.getElementById('summaryHomeBtn').addEventListener('click', () => {
+      switchTab('lobby');
+    });
+    document.getElementById('clearMistakesBtn').addEventListener('click', () => {
+      state.mistakes = [];
+      updateHeaderStats();
+      renderReviewBook();
+    });
+
+    // 初始化畫面
+    updateHeaderStats();
+    renderModuleCards();
+  </script>
+</body>
+</html>
