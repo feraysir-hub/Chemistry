@@ -122,3 +122,43 @@ $$;
 
 revoke all on function public.submit_chemistry_score(uuid, text, text, integer, integer) from public;
 grant execute on function public.submit_chemistry_score(uuid, text, text, integer, integer) to anon;
+
+create table if not exists public.chemistry_progress (
+  id uuid primary key references auth.users(id) on delete cascade,
+  player_name text not null,
+  total_score integer not null default 0,
+  mistakes jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now(),
+  constraint chemistry_progress_player_name_check check (
+    char_length(trim(player_name)) between 1 and 18
+  ),
+  constraint chemistry_progress_total_score_check check (
+    total_score between 0 and 100000000
+  )
+);
+
+alter table public.chemistry_progress enable row level security;
+
+drop policy if exists "Users can read own chemistry progress" on public.chemistry_progress;
+create policy "Users can read own chemistry progress"
+  on public.chemistry_progress
+  for select
+  to authenticated
+  using (auth.uid() = id);
+
+drop policy if exists "Users can insert own chemistry progress" on public.chemistry_progress;
+create policy "Users can insert own chemistry progress"
+  on public.chemistry_progress
+  for insert
+  to authenticated
+  with check (auth.uid() = id);
+
+drop policy if exists "Users can update own chemistry progress" on public.chemistry_progress;
+create policy "Users can update own chemistry progress"
+  on public.chemistry_progress
+  for update
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+grant select, insert, update on public.chemistry_progress to authenticated;

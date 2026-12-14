@@ -157,12 +157,41 @@
 
       <!-- 音效與快速龍虎榜按鈕 -->
       <div class="flex items-center gap-2">
+        <button id="accountBtn" type="button" class="rounded-xl border border-emerald-400/30 bg-slate-900/90 px-3 py-2.5 text-sm font-semibold text-emerald-200 hover:border-emerald-400">
+          登入 / 註冊
+        </button>
         <button id="soundToggleBtn" type="button" class="rounded-xl border border-sky-400/30 bg-slate-900/90 px-3 py-2.5 text-sm font-semibold text-sky-200 hover:border-sky-400">
           🔊 音效開
         </button>
         <button id="quickLeaderboardBtn" type="button" class="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2.5 text-sm font-bold text-slate-950 shadow hover:brightness-110">
           🏆 龍虎榜
         </button>
+      </div>
+
+      <!-- 帳戶同步提示框 -->
+      <div id="accountModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div class="lab-panel w-full max-w-md p-6">
+          <h2 id="accountModalTitle" class="text-lg font-bold text-white">登入以跨裝置同步紀錄</h2>
+          <p id="accountModalDescription" class="mt-1 text-xs text-slate-300">用同一個電郵登入手機和電腦，即可同步錯題本、名稱和總分。</p>
+          <div id="accountSignedOutForm" class="mt-4 space-y-3">
+            <input id="accountEmail" type="email" autocomplete="email" placeholder="電郵地址" class="w-full rounded-xl border border-sky-400/30 bg-slate-950 px-4 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none" />
+            <input id="accountPassword" type="password" minlength="6" autocomplete="current-password" placeholder="密碼（最少 6 個字元）" class="w-full rounded-xl border border-sky-400/30 bg-slate-950 px-4 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none" />
+            <p id="accountErrorMsg" class="hidden text-xs text-rose-400"></p>
+            <div class="flex flex-wrap justify-end gap-2">
+              <button id="cancelAccountBtn" type="button" class="rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-700">取消</button>
+              <button id="loginAccountBtn" type="button" class="rounded-xl bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400">登入</button>
+              <button id="signupAccountBtn" type="button" class="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400">註冊</button>
+            </div>
+          </div>
+          <div id="accountSignedInForm" class="mt-4 hidden">
+            <p id="accountSignedInEmail" class="rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"></p>
+            <p id="accountSyncStatus" class="mt-2 text-xs text-slate-300">紀錄同步中…</p>
+            <div class="mt-5 flex justify-end gap-2">
+              <button id="closeAccountBtn" type="button" class="rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-700">關閉</button>
+              <button id="logoutAccountBtn" type="button" class="rounded-xl bg-rose-500/90 px-4 py-2 text-sm font-bold text-white hover:bg-rose-400">登出</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -792,7 +821,7 @@
     };
 
     let storageWarningShown = false;
-    function saveProgress() {
+    function saveProgress(syncCloud = true) {
       try {
         window.localStorage.setItem(
           STORAGE_KEY,
@@ -804,6 +833,7 @@
             leaderboards: state.leaderboards
           })
         );
+        if (syncCloud) scheduleCloudSync();
       } catch (error) {
         console.error('Unable to save game progress.', error);
         if (!storageWarningShown) {
@@ -838,6 +868,170 @@
         Authorization: `Bearer ${supabaseAnonKey}`,
         'Content-Type': 'application/json'
       };
+    }
+
+    const AUTH_SESSION_KEY = 'chemquest-auth-session-v1';
+    let authSession = null;
+    let cloudSyncTimer = null;
+
+    function authenticatedHeaders() {
+      const token = authSession?.access_token || supabaseAnonKey;
+      return {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      };
+    }
+
+    function updateAccountUI() {
+      const accountBtn = document.getElementById('accountBtn');
+      const signedOut = document.getElementById('accountSignedOutForm');
+      const signedIn = document.getElementById('accountSignedInForm');
+      if (authSession?.user) {
+        accountBtn.textContent = '☁️ 已同步';
+        signedOut.classList.add('hidden');
+        signedIn.classList.remove('hidden');
+        document.getElementById('accountSignedInEmail').textContent =
+          authSession.user.email || '已登入帳戶';
+      } else {
+        accountBtn.textContent = '登入 / 註冊';
+        signedOut.classList.remove('hidden');
+        signedIn.classList.add('hidden');
+      }
+    }
+
+    function openAccountModal() {
+      const modal = document.getElementById('accountModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updateAccountUI();
+      if (!authSession?.user) {
+        document.getElementById('accountEmail').focus();
+      }
+    }
+
+    function closeAccountModal() {
+      const modal = document.getElementById('accountModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.getElementById('accountErrorMsg').classList.add('hidden');
+    }
+
+    function saveAuthSession(session) {
+      authSession = session;
+      try {
+        window.localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+      } catch (error) {
+        console.error('Unable to save auth session.', error);
+      }
+      updateAccountUI();
+    }
+
+    async function authRequest(path, body) {
+      const response = await fetch(`${supabaseUrl}/auth/v1${path}`, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseAnonKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.msg || data.error_description || data.message || `Authentication failed (${response.status})`);
+      }
+      return data;
+    }
+
+    async function refreshAuthSession() {
+      if (!authSession?.refresh_token) return false;
+      try {
+        const data = await authRequest('/token?grant_type=refresh_token', {
+          refresh_token: authSession.refresh_token
+        });
+        saveAuthSession(data);
+        return true;
+      } catch (error) {
+        console.error('Unable to refresh account session.', error);
+        saveAuthSession(null);
+        return false;
+      }
+    }
+
+    function mergeMistakes(localMistakes, cloudMistakes) {
+      const merged = [];
+      const seen = new Set();
+      [...(Array.isArray(cloudMistakes) ? cloudMistakes : []),
+       ...(Array.isArray(localMistakes) ? localMistakes : [])].forEach((item) => {
+        if (!item || typeof item.prompt !== 'string' || seen.has(item.prompt)) return;
+        seen.add(item.prompt);
+        merged.push(item);
+      });
+      return merged;
+    }
+
+    async function loadCloudProgress() {
+      if (!isSupabaseConfigured() || !authSession?.access_token || !authSession?.user?.id) return;
+      document.getElementById('accountSyncStatus').textContent = '正在載入雲端紀錄…';
+      const response = await fetch(
+        `${supabaseUrl}/rest/v1/chemistry_progress?id=eq.${encodeURIComponent(authSession.user.id)}&select=player_name,total_score,mistakes`,
+        { headers: authenticatedHeaders() }
+      );
+      if (!response.ok) {
+        throw new Error(`Progress load failed (${response.status}): ${await response.text()}`);
+      }
+      const rows = await response.json();
+      const cloud = rows[0];
+      if (cloud) {
+        state.playerName =
+          typeof cloud.player_name === 'string' && cloud.player_name.length <= 18
+            ? cloud.player_name
+            : state.playerName;
+        state.totalScore = Math.max(
+          Number.isFinite(state.totalScore) ? state.totalScore : 0,
+          Number.isFinite(cloud.total_score) ? cloud.total_score : 0
+        );
+        state.mistakes = mergeMistakes(state.mistakes, cloud.mistakes);
+        saveProgress(false);
+        updateHeaderStats();
+        renderReviewBook();
+      }
+      document.getElementById('accountSyncStatus').textContent = '雲端紀錄已載入。';
+      await saveCloudProgress();
+    }
+
+    async function saveCloudProgress() {
+      if (!isSupabaseConfigured() || !authSession?.access_token || !authSession?.user?.id) return;
+      const response = await fetch(`${supabaseUrl}/rest/v1/chemistry_progress?on_conflict=id`, {
+        method: 'POST',
+        headers: {
+          ...authenticatedHeaders(),
+          Prefer: 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({
+          id: authSession.user.id,
+          player_name: state.playerName,
+          total_score: state.totalScore,
+          mistakes: state.mistakes,
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!response.ok) {
+        throw new Error(`Progress sync failed (${response.status}): ${await response.text()}`);
+      }
+      document.getElementById('accountSyncStatus').textContent = '紀錄已同步。';
+    }
+
+    function scheduleCloudSync() {
+      if (!authSession?.access_token) return;
+      window.clearTimeout(cloudSyncTimer);
+      document.getElementById('accountSyncStatus').textContent = '正在同步紀錄…';
+      cloudSyncTimer = window.setTimeout(() => {
+        saveCloudProgress().catch((error) => {
+          console.error('Unable to sync account progress.', error);
+          document.getElementById('accountSyncStatus').textContent = '同步失敗，將會在下次變更後重試。';
+        });
+      }, 350);
     }
 
     async function submitOnlineScore(moduleId, score, accuracy) {
@@ -1576,6 +1770,83 @@
     // 初始化畫面
     updateHeaderStats();
     renderModuleCards();
+    updateAccountUI();
+
+    document.getElementById('accountBtn').addEventListener('click', openAccountModal);
+    document.getElementById('cancelAccountBtn').addEventListener('click', closeAccountModal);
+    document.getElementById('closeAccountBtn').addEventListener('click', closeAccountModal);
+    document.getElementById('accountModal').addEventListener('click', (event) => {
+      if (event.target.id === 'accountModal') closeAccountModal();
+    });
+
+    async function handleAccountAuth(mode) {
+      if (!isSupabaseConfigured()) {
+        window.alert('帳戶同步尚未設定。請先在 supabase-config.js 填入 Supabase URL 和 anon key。');
+        return;
+      }
+      const email = document.getElementById('accountEmail').value.trim();
+      const password = document.getElementById('accountPassword').value;
+      const errorMsg = document.getElementById('accountErrorMsg');
+      errorMsg.classList.add('hidden');
+      if (!email || password.length < 6) {
+        errorMsg.textContent = '請輸入有效電郵及最少 6 個字元嘅密碼。';
+        errorMsg.classList.remove('hidden');
+        return;
+      }
+      try {
+        const data = mode === 'signup'
+          ? await authRequest('/signup', { email, password })
+          : await authRequest('/token?grant_type=password', { email, password });
+        if (!data.access_token || !data.user) {
+          closeAccountModal();
+          window.alert('註冊申請已送出。如果開啟咗電郵確認，請先到電郵完成驗證，再返回網站登入。');
+          return;
+        }
+        saveAuthSession(data);
+        await loadCloudProgress();
+        updateAccountUI();
+      } catch (error) {
+        console.error('Account authentication failed.', error);
+        errorMsg.textContent = error.message;
+        errorMsg.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('loginAccountBtn').addEventListener('click', () => handleAccountAuth('login'));
+    document.getElementById('signupAccountBtn').addEventListener('click', () => handleAccountAuth('signup'));
+    document.getElementById('logoutAccountBtn').addEventListener('click', () => {
+      saveAuthSession(null);
+      try {
+        window.localStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (error) {
+        console.error('Unable to clear auth session.', error);
+      }
+      closeAccountModal();
+    });
+
+    (async () => {
+      if (!isSupabaseConfigured()) return;
+      try {
+        const savedSession = window.localStorage.getItem(AUTH_SESSION_KEY);
+        if (savedSession) {
+          const session = JSON.parse(savedSession);
+          if (session?.access_token && session?.refresh_token && session?.user?.id) {
+            authSession = session;
+            updateAccountUI();
+            await loadCloudProgress();
+          } else {
+            window.localStorage.removeItem(AUTH_SESSION_KEY);
+          }
+        }
+      } catch (error) {
+        console.error('Unable to restore account session.', error);
+        try {
+          window.localStorage.removeItem(AUTH_SESSION_KEY);
+        } catch (_) {}
+        authSession = null;
+        updateAccountUI();
+      }
+    })();
   </script>
 </body>
 </html>
