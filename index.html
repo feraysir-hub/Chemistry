@@ -695,15 +695,69 @@
       initialLeaderboards[m.id] = [...m.defaultLeaders];
     });
 
+    const STORAGE_KEY = 'chemquest-progress-v1';
+    const savedProgress = (() => {
+      try {
+        const stored = window.localStorage.getItem(STORAGE_KEY);
+        const progress = stored ? JSON.parse(stored) : {};
+        return progress && typeof progress === 'object' && !Array.isArray(progress)
+          ? progress
+          : {};
+      } catch (error) {
+        console.error('Unable to load saved game progress.', error);
+        window.alert('無法讀取之前儲存的紀錄；本次遊戲仍可繼續。');
+        return {};
+      }
+    })();
+
+    function isValidLeaderboardEntry(entry) {
+      return (
+        entry &&
+        typeof entry.name === 'string' &&
+        entry.name.length > 0 &&
+        entry.name.length <= 18 &&
+        Number.isFinite(entry.score) &&
+        entry.score >= 0 &&
+        typeof entry.accuracy === 'string' &&
+        /^\d{1,3}%$/.test(entry.accuracy)
+      );
+    }
+
+    const savedLeaderboards = {};
+    MODULES.forEach((mod) => {
+      const entries = savedProgress.leaderboards?.[mod.id];
+      savedLeaderboards[mod.id] = Array.isArray(entries)
+        ? entries.filter(isValidLeaderboardEntry)
+        : [...initialLeaderboards[mod.id]];
+    });
+
     // 3. 應用程式記憶體狀態
     const state = {
-      playerName: 'Alex_Chem101',
-      totalScore: 0,
+      playerName:
+        typeof savedProgress.playerName === 'string' &&
+        savedProgress.playerName.length > 0 &&
+        savedProgress.playerName.length <= 18
+          ? savedProgress.playerName
+          : 'Alex_Chem101',
+      totalScore:
+        Number.isFinite(savedProgress.totalScore) && savedProgress.totalScore >= 0
+          ? savedProgress.totalScore
+          : 0,
       soundEnabled: true,
       activeTab: 'lobby',
       leaderboardModule: MODULES[0].id,
-      mistakes: [],
-      leaderboards: initialLeaderboards,
+      mistakes: Array.isArray(savedProgress.mistakes)
+        ? savedProgress.mistakes.filter(
+            (item) =>
+              item &&
+              MODULES.some((mod) => mod.id === item.moduleId) &&
+              typeof item.moduleTitle === 'string' &&
+              typeof item.prompt === 'string' &&
+              typeof item.correctAnswer === 'string' &&
+              typeof item.explanation === 'string'
+          )
+        : [],
+      leaderboards: savedLeaderboards,
       game: {
         moduleId: null,
         score: 0,
@@ -720,6 +774,37 @@
         sortSelected: []
       }
     };
+
+    let storageWarningShown = false;
+    function saveProgress() {
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            playerName: state.playerName,
+            totalScore: state.totalScore,
+            mistakes: state.mistakes,
+            leaderboards: state.leaderboards
+          })
+        );
+      } catch (error) {
+        console.error('Unable to save game progress.', error);
+        if (!storageWarningShown) {
+          storageWarningShown = true;
+          window.alert('無法儲存遊戲紀錄。請檢查瀏覽器儲存空間或私隱設定。');
+        }
+      }
+    }
+
+    function escapeHTML(value) {
+      return String(value).replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[character]);
+    }
 
     // 3. 音效產生器（Tone.js）
     let synth = null;
@@ -814,8 +899,8 @@
 
             <div class="mt-5 border-t border-slate-700/70 pt-3.5">
               <div class="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">
-                <span>🥇 ${topTwo[0]?.name || '-'} (${topTwo[0]?.score || 0} pts)</span>
-                <span>🥈 ${topTwo[1]?.name || '-'} (${topTwo[1]?.score || 0} pts)</span>
+                <span>🥇 ${escapeHTML(topTwo[0]?.name || '-')} (${topTwo[0]?.score || 0} pts)</span>
+                <span>🥈 ${escapeHTML(topTwo[1]?.name || '-')} (${topTwo[1]?.score || 0} pts)</span>
               </div>
               <button type="button" onclick="startModule('${mod.id}')" class="w-full rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-sm font-extrabold text-white shadow hover:from-sky-400 hover:to-blue-500">
                 進入訓練 →
@@ -865,9 +950,9 @@
                   <span class="w-8 text-center text-lg font-black">${medal}</span>
                   <div>
                     <div class="text-sm font-bold text-white">
-                      ${entry.name} ${isMe ? '<span class="ml-1 rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] text-sky-300">你</span>' : ''}
+                      ${escapeHTML(entry.name)} ${isMe ? '<span class="ml-1 rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] text-sky-300">你</span>' : ''}
                     </div>
-                    <div class="text-xs text-slate-400">準繩度：${entry.accuracy}</div>
+                    <div class="text-xs text-slate-400">準繩度：${escapeHTML(entry.accuracy)}</div>
                   </div>
                 </div>
                 <div class="text-right">
@@ -899,15 +984,15 @@
           <div class="rounded-2xl border border-rose-400/25 bg-slate-950/80 p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="rounded-lg bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold text-rose-300">
-                #${i + 1} · ${item.moduleTitle}
+                #${i + 1} · ${escapeHTML(item.moduleTitle)}
               </span>
               <button type="button" onclick="startModule('${item.moduleId}')" class="rounded-lg bg-sky-500/20 px-2.5 py-1 text-xs font-bold text-sky-300 hover:bg-sky-500/30">
                 去此專題重練 →
               </button>
             </div>
-            <div class="mt-2.5 text-sm font-bold text-white">${item.prompt}</div>
-            <div class="mt-2 text-xs font-semibold text-emerald-300">✅ 正確答案：${item.correctAnswer}</div>
-            <div class="mt-1 text-xs text-slate-300">💡 解析：${item.explanation}</div>
+            <div class="mt-2.5 text-sm font-bold text-white">${escapeHTML(item.prompt)}</div>
+            <div class="mt-2 text-xs font-semibold text-emerald-300">✅ 正確答案：${escapeHTML(item.correctAnswer)}</div>
+            <div class="mt-1 text-xs text-slate-300">💡 解析：${escapeHTML(item.explanation)}</div>
           </div>
         `
         )
@@ -1241,6 +1326,7 @@
 
       updateHeaderStats();
       updateGameHud();
+      saveProgress();
 
       if (state.game.lives <= 0) {
         setTimeout(() => finishGame('生命值用盡！'), 750);
@@ -1275,6 +1361,7 @@
         });
       }
       state.leaderboards[modId] = board;
+      saveProgress();
       renderModuleCards();
 
       document.getElementById('questionStage').parentElement.classList.add('hidden');
@@ -1331,6 +1418,7 @@
         return;
       }
       state.playerName = val;
+      saveProgress();
       updateHeaderStats();
       nameModal.classList.add('hidden');
       nameModal.classList.remove('flex');
@@ -1356,6 +1444,7 @@
     });
     document.getElementById('clearMistakesBtn').addEventListener('click', () => {
       state.mistakes = [];
+      saveProgress();
       updateHeaderStats();
       renderReviewBook();
     });
