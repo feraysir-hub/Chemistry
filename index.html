@@ -308,7 +308,7 @@
     <section id="tab-leaderboard" class="tab-view hidden space-y-5">
       <div class="lab-panel p-5">
         <h2 class="text-xl font-extrabold text-white">🏆 專題龍虎榜</h2>
-        <p class="mt-1 text-sm text-slate-400">每個化學專題都有獨立排名。</p>
+        <p class="mt-1 text-sm text-slate-400">每個化學專題都有獨立排名；紀錄只儲存在此瀏覽器。</p>
         <div id="leaderboardModuleTabs" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1"></div>
         <div id="leaderboardList" class="mt-4 space-y-2"></div>
       </div>
@@ -1368,7 +1368,7 @@
       const summary = document.getElementById('gameSummaryCard');
       summary.classList.remove('hidden');
 
-      document.getElementById('summarySubtitle').textContent = `${reasonText} 成績已同步至本專題龍虎榜。`;
+      document.getElementById('summarySubtitle').textContent = `${reasonText} 成績已儲存到此瀏覽器的本機龍虎榜。`;
       document.getElementById('summaryScore').textContent = `${state.game.score} pts`;
       document.getElementById('summaryAccuracy').textContent = `${accuracyNum}%`;
       document.getElementById('summaryStreak').textContent = `${state.game.maxStreak}`;
