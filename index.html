@@ -308,7 +308,7 @@
     <section id="tab-leaderboard" class="tab-view hidden space-y-5">
       <div class="lab-panel p-5">
         <h2 class="text-xl font-extrabold text-white">🏆 專題龍虎榜</h2>
-        <p class="mt-1 text-sm text-slate-400">每個化學專題都有獨立排名；紀錄只儲存在此瀏覽器。</p>
+        <p class="mt-1 text-sm text-slate-400">完成雲端設定後，各裝置可共享排行榜；未設定時只顯示本機紀錄。</p>
         <div id="leaderboardModuleTabs" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1"></div>
         <div id="leaderboardList" class="mt-4 space-y-2"></div>
       </div>
@@ -349,6 +349,7 @@
     </div>
   </nav>
 
+  <script src="./supabase-config.js"></script>
   <script>
     const HYDRATED_IONS = [
       { symbol: 'Cu²⁺', name: 'Copper(II)', colorName: 'Blue', hex: '#3b82f6', textDark: false },
@@ -696,6 +697,18 @@
     });
 
     const STORAGE_KEY = 'chemquest-progress-v1';
+    const savedPlayerIdPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    function createPlayerId() {
+      if (window.crypto.randomUUID) return window.crypto.randomUUID();
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
     const savedProgress = (() => {
       try {
         const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -733,6 +746,9 @@
 
     // 3. 應用程式記憶體狀態
     const state = {
+      playerId: savedPlayerIdPattern.test(savedProgress.playerId || '')
+        ? savedProgress.playerId
+        : createPlayerId(),
       playerName:
         typeof savedProgress.playerName === 'string' &&
         savedProgress.playerName.length > 0 &&
@@ -782,6 +798,7 @@
           STORAGE_KEY,
           JSON.stringify({
             playerName: state.playerName,
+            playerId: state.playerId,
             totalScore: state.totalScore,
             mistakes: state.mistakes,
             leaderboards: state.leaderboards
@@ -804,6 +821,40 @@
         '"': '&quot;',
         "'": '&#39;'
       })[character]);
+    }
+
+    const supabaseConfig = window.CHEMQUEST_SUPABASE || {};
+    const supabaseUrl = typeof supabaseConfig.url === 'string' ? supabaseConfig.url.replace(/\/+$/, '') : '';
+    const supabaseAnonKey = typeof supabaseConfig.anonKey === 'string' ? supabaseConfig.anonKey : '';
+    let onlineWarningShown = false;
+
+    function isSupabaseConfigured() {
+      return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl) && supabaseAnonKey.length > 0;
+    }
+
+    function supabaseHeaders() {
+      return {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        'Content-Type': 'application/json'
+      };
+    }
+
+    async function submitOnlineScore(moduleId, score, accuracy) {
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/submit_chemistry_score`, {
+        method: 'POST',
+        headers: supabaseHeaders(),
+        body: JSON.stringify({
+          p_player_id: state.playerId,
+          p_module_id: moduleId,
+          p_player_name: state.playerName,
+          p_score: score,
+          p_accuracy: accuracy
+        })
+      });
+      if (!response.ok) {
+        throw new Error(`Score submission failed (${response.status}): ${await response.text()}`);
+      }
     }
 
     // 3. 音效產生器（Tone.js）
@@ -916,32 +967,18 @@
       switchTab('leaderboard');
     }
 
-    function renderLeaderboard() {
-      const modId = state.leaderboardModule;
-      const tabsContainer = document.getElementById('leaderboardModuleTabs');
-      tabsContainer.innerHTML = MODULES.map((m) => {
-        const active = m.id === modId;
-        return `
-          <button type="button" onclick="openModuleLeaderboard('${m.id}')" class="rounded-xl px-3 py-2 text-xs font-bold ${
-            active
-              ? 'bg-amber-400 text-slate-950 shadow'
-              : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-400/50'
-          }">
-            ${m.title.slice(0, 8)}
-          </button>
-        `;
-      }).join('');
-
+    function renderLeaderboardRows(modId, rows, statusMessage = '') {
       const modInfo = MODULES.find((m) => m.id === modId);
-      const rows = [...(state.leaderboards[modId] || [])].sort((a, b) => b.score - a.score);
       const listEl = document.getElementById('leaderboardList');
-
       listEl.innerHTML = `
         <div class="mb-2 text-sm font-bold text-amber-300">目前查看：${modInfo.title}（${modInfo.modeLabel}）</div>
+        ${statusMessage ? `<div class="rounded-xl bg-slate-900 p-3 text-sm text-slate-300">${escapeHTML(statusMessage)}</div>` : ''}
         ${rows
           .map((entry, idx) => {
             const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-            const isMe = entry.name === state.playerName;
+            const isMe = entry.player_id
+              ? entry.player_id === state.playerId
+              : entry.name === state.playerName;
             return `
               <div class="flex items-center justify-between rounded-2xl border ${
                 isMe ? 'border-sky-400 bg-sky-500/15' : 'border-slate-800 bg-slate-950/75'
@@ -963,6 +1000,75 @@
           })
           .join('')}
       `;
+    }
+
+    async function loadOnlineLeaderboard(modId) {
+      const response = await fetch(
+        `${supabaseUrl}/rest/v1/chemistry_scores?module_id=eq.${encodeURIComponent(modId)}&select=player_id,player_name,score,accuracy&order=score.desc&limit=100`,
+        { headers: supabaseHeaders() }
+      );
+      if (!response.ok) {
+        throw new Error(`Leaderboard request failed (${response.status}): ${await response.text()}`);
+      }
+
+      const records = await response.json();
+      if (!Array.isArray(records)) throw new Error('Invalid leaderboard response.');
+      const rows = records
+        .filter(
+          (entry) =>
+            entry &&
+            typeof entry.player_name === 'string' &&
+            Number.isFinite(entry.score) &&
+            Number.isInteger(entry.accuracy)
+        )
+        .map((entry) => ({
+          player_id: entry.player_id,
+          name: entry.player_name,
+          score: entry.score,
+          accuracy: `${entry.accuracy}%`
+        }));
+
+      if (state.leaderboardModule === modId) renderLeaderboardRows(modId, rows);
+    }
+
+    function renderLeaderboard() {
+      const modId = state.leaderboardModule;
+      const tabsContainer = document.getElementById('leaderboardModuleTabs');
+      tabsContainer.innerHTML = MODULES.map((m) => {
+        const active = m.id === modId;
+        return `
+          <button type="button" onclick="openModuleLeaderboard('${m.id}')" class="rounded-xl px-3 py-2 text-xs font-bold ${
+            active
+              ? 'bg-amber-400 text-slate-950 shadow'
+              : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-400/50'
+          }">
+            ${m.title.slice(0, 8)}
+          </button>
+        `;
+      }).join('');
+
+      if (!isSupabaseConfigured()) {
+        const rows = [...(state.leaderboards[modId] || [])].sort((a, b) => b.score - a.score);
+        renderLeaderboardRows(
+          modId,
+          rows,
+          '雲端資料庫未設定；目前只顯示此瀏覽器的本機紀錄。'
+        );
+        return;
+      }
+
+      document.getElementById('leaderboardList').innerHTML =
+        '<div class="text-sm text-slate-300">正在載入共用排行榜…</div>';
+      loadOnlineLeaderboard(modId).catch((error) => {
+        console.error('Unable to load online leaderboard.', error);
+        if (state.leaderboardModule === modId) {
+          renderLeaderboardRows(
+            modId,
+            [],
+            '無法載入共用排行榜，請檢查 Supabase 設定或網絡連線。'
+          );
+        }
+      });
     }
 
     function renderReviewBook() {
@@ -1368,10 +1474,28 @@
       const summary = document.getElementById('gameSummaryCard');
       summary.classList.remove('hidden');
 
-      document.getElementById('summarySubtitle').textContent = `${reasonText} 成績已儲存到此瀏覽器的本機龍虎榜。`;
+      const summarySubtitle = document.getElementById('summarySubtitle');
+      summarySubtitle.textContent = isSupabaseConfigured()
+        ? `${reasonText} 本機紀錄已儲存，正在同步共用排行榜…`
+        : `${reasonText} 成績已儲存到此瀏覽器的本機龍虎榜。`;
       document.getElementById('summaryScore').textContent = `${state.game.score} pts`;
       document.getElementById('summaryAccuracy').textContent = `${accuracyNum}%`;
       document.getElementById('summaryStreak').textContent = `${state.game.maxStreak}`;
+
+      if (isSupabaseConfigured()) {
+        submitOnlineScore(modId, state.game.score, accuracyNum)
+          .then(() => {
+            summarySubtitle.textContent = `${reasonText} 成績已同步至共用排行榜。`;
+          })
+          .catch((error) => {
+            console.error('Unable to sync score to online leaderboard.', error);
+            summarySubtitle.textContent = `${reasonText} 本機紀錄已儲存，但雲端同步失敗。`;
+            if (!onlineWarningShown) {
+              onlineWarningShown = true;
+              window.alert('本機紀錄已儲存，但未能同步到共用排行榜。請檢查 Supabase 設定或網絡連線。');
+            }
+          });
+      }
     }
 
     // 6. 事件綁定
