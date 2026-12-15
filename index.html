@@ -11,6 +11,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+HK:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script type="text/javascript">
+    function googleTranslateElementInit() {
+      new google.translate.TranslateElement({
+        pageLanguage: 'zh-TW',
+        includedLanguages: 'en,zh-TW',
+        layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
+        autoDisplay: false
+      }, 'google_translate_element');
+    }
+  </script>
+  <script async src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <style>
     /* 採用 Inter 與 Noto Sans HK 確保繁體中文及化學符號清晰易讀 */
     body {
@@ -112,9 +123,54 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+
+    /* 全頁語言切換按鈕 */
+    #languageToggleBtn {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 44px;
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #020617;
+      padding: 0.65rem 0.9rem;
+      font-size: 0.875rem;
+      font-weight: 800;
+      box-shadow: 0 10px 30px rgba(37, 99, 235, 0.35);
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    #languageToggleBtn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+    #google_translate_element,
+    .goog-te-banner-frame,
+    .goog-te-balloon-frame {
+      display: none !important;
+    }
+    body {
+      top: 0 !important;
+    }
+    @media (max-width: 639px) {
+      #languageToggleBtn {
+        bottom: 4.75rem;
+        right: 0.75rem;
+      }
+    }
   </style>
 </head>
 <body class="pb-24 sm:pb-8">
+  <div id="google_translate_element" aria-hidden="true"></div>
+  <button id="languageToggleBtn" type="button" aria-label="切換至英文" aria-pressed="false">
+    <span aria-hidden="true">🌐</span>
+    <span id="languageToggleLabel">中文 / English</span>
+  </button>
+
   <!-- 頂部狀態列 -->
   <header class="sticky top-0 z-30 border-b border-sky-400/20 bg-slate-950/85 backdrop-blur-md">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -380,6 +436,180 @@
 
   <script src="./supabase-config.js"></script>
   <script>
+    const LANGUAGE_STORAGE_KEY = 'chemquest-language';
+    const languageToggleBtn = document.getElementById('languageToggleBtn');
+    const languageToggleLabel = document.getElementById('languageToggleLabel');
+
+    function setTranslationLanguage(language) {
+      const select = document.querySelector('.goog-te-combo');
+      if (select) {
+        select.value = language;
+        select.dispatchEvent(new Event('change'));
+        return true;
+      }
+
+      // Google Translate may load after the page script. The cookie is also
+      // read when the widget becomes available.
+      const path = location.pathname === '/' ? '/' : location.pathname.replace(/[^/]*$/, '');
+      document.cookie = `googtrans=/zh-TW/${language}; path=${path}`;
+      document.cookie = `googtrans=/zh-TW/${language}; path=/`;
+      return false;
+    }
+
+    function updateLanguageButton(language) {
+      const isEnglish = language === 'en';
+      languageToggleBtn.setAttribute('aria-pressed', String(isEnglish));
+      languageToggleBtn.setAttribute('aria-label', isEnglish ? 'Switch to Chinese' : 'Switch to English');
+      languageToggleLabel.textContent = isEnglish ? 'English / 中文' : '中文 / English';
+    }
+
+    const fallbackTranslations = {
+      '高中化學訓練營': 'Secondary Chemistry Training',
+      '改名': 'Rename',
+      'LV.1 Trainee': 'LV.1 Trainee',
+      'pts': 'pts',
+      '錯題': 'Mistakes',
+      '登入 / 註冊': 'Login / Sign up',
+      '🔊 音效開': '🔊 Sound on',
+      '🔇 音效關': '🔇 Sound off',
+      '龍虎榜': 'Leaderboard',
+      '遊戲大廳': 'Game Lobby',
+      '專題龍虎榜': 'Topic Leaderboard',
+      '錯題重溫本': 'Mistake Review',
+      '圖表速查': 'Reference Charts',
+      '大廳': 'Lobby',
+      '錯題本': 'Mistakes',
+      '速查': 'Reference',
+      '主要分頁': 'Main tabs',
+      '手機主要分頁': 'Mobile main tabs',
+      '登入以跨裝置同步紀錄': 'Sign in to sync progress across devices',
+      '用同一個電郵登入手機和電腦，即可同步錯題本、名稱和總分。': 'Use the same email on your phone and computer to sync mistakes, name and scores.',
+      '電郵地址': 'Email address',
+      '密碼（最少 6 個字元）': 'Password (at least 6 characters)',
+      '取消': 'Cancel',
+      '登入': 'Login',
+      '註冊': 'Sign up',
+      '關閉': 'Close',
+      '登出': 'Logout',
+      '設定訓練員名稱': 'Set trainee name',
+      '呢個名稱會顯示喺各個專題龍虎榜上面。': 'This name will appear in topic leaderboards.',
+      '輸入名稱，例如：ChemMaster_HK': 'Enter a name, for example: ChemMaster_HK',
+      '儲存': 'Save',
+      '紀錄同步中…': 'Syncing progress…',
+      '開始訓練': 'Start Training',
+      '選擇訓練專題': 'Choose a Training Topic',
+      '每日任務': 'Daily Challenge',
+      '查看錯題': 'Review Mistakes',
+      '排名': 'Rank',
+      '玩家': 'Player',
+      '積分': 'Score',
+      '專題': 'Topic',
+      '題目': 'Question',
+      '答案': 'Answer',
+      '提交': 'Submit',
+      '下一題': 'Next Question',
+      '完成': 'Finish',
+      '重新開始': 'Restart',
+      '重新學習': 'Study Again',
+      '正確': 'Correct',
+      '錯誤': 'Incorrect',
+      '恭喜！': 'Congratulations!',
+      '再試一次': 'Try Again',
+      '計時': 'Timer',
+      '分': 'min',
+      '秒': 'sec',
+      '分數': 'Score',
+      '總分': 'Total Score',
+      '錯題重溫': 'Mistake Review',
+      '暫無錯題': 'No mistakes yet',
+      '暫無紀錄': 'No records yet',
+      '載入中…': 'Loading…',
+      '水合離子顏色速查表。': 'Hydrated ion colour reference chart.',
+      '化學式': 'Formula',
+      '顏色': 'Colour',
+      '名稱': 'Name'
+    };
+
+    const originalTextNodes = new WeakMap();
+    const originalAttributes = new WeakMap();
+
+    function applyFallbackTranslation(language) {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!originalTextNodes.has(node)) {
+          originalTextNodes.set(node, node.textContent);
+        }
+        if (language === 'en') {
+          const original = originalTextNodes.get(node);
+          const text = original.trim();
+          if (fallbackTranslations[text]) {
+            node.textContent = fallbackTranslations[text];
+          }
+        } else {
+          node.textContent = originalTextNodes.get(node);
+        }
+      }
+
+      document.querySelectorAll('[placeholder]').forEach((element) => {
+        if (!originalAttributes.has(element)) {
+          originalAttributes.set(element, new Map());
+        }
+        const originals = originalAttributes.get(element);
+        if (!originals.has('placeholder')) {
+          originals.set('placeholder', element.getAttribute('placeholder'));
+        }
+        if (language === 'en') {
+          const original = originals.get('placeholder');
+          element.setAttribute('placeholder', fallbackTranslations[original] || original);
+        } else {
+          element.setAttribute('placeholder', originals.get('placeholder'));
+        }
+      });
+    }
+
+    const fallbackObserver = new MutationObserver(() => {
+      if (window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === 'en') {
+        applyFallbackTranslation('en');
+      }
+    });
+    fallbackObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    languageToggleBtn.addEventListener('click', () => {
+      const currentLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY) || 'zh-TW';
+      const nextLanguage = currentLanguage === 'en' ? 'zh-TW' : 'en';
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, nextLanguage);
+      updateLanguageButton(nextLanguage);
+
+      if (!setTranslationLanguage(nextLanguage)) {
+        let attempts = 0;
+        const retry = window.setInterval(() => {
+          attempts += 1;
+          if (setTranslationLanguage(nextLanguage)) {
+            window.clearInterval(retry);
+          } else if (attempts >= 20) {
+            window.clearInterval(retry);
+            applyFallbackTranslation(nextLanguage);
+          }
+        }, 250);
+      }
+    });
+
+    const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY) || 'zh-TW';
+    updateLanguageButton(savedLanguage);
+    if (savedLanguage === 'en') {
+      let restoreAttempts = 0;
+      const restoreTranslation = window.setInterval(() => {
+        restoreAttempts += 1;
+        if (setTranslationLanguage('en')) {
+          window.clearInterval(restoreTranslation);
+        } else if (restoreAttempts >= 40) {
+          window.clearInterval(restoreTranslation);
+          applyFallbackTranslation('en');
+        }
+      }, 250);
+    }
+
     const HYDRATED_IONS = [
       { symbol: 'Cu²⁺', name: 'Copper(II)', colorName: 'Blue', hex: '#3b82f6', textDark: false },
       { symbol: 'Fe²⁺', name: 'Iron(II)', colorName: 'Pale green', hex: '#86efac', textDark: true },
